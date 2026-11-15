@@ -18,6 +18,8 @@ import { useStore } from '../store/useStore'
 import { resolveRefs, pendingRefs, refsReady } from '../services/assetService'
 import { COST_PER_IMAGE } from '../data/pricing'
 import { assetUrl } from '../utils/assets'
+import { LayoutChip } from './gen/LayoutPicker'
+import { defaultBatchLayouts, effectiveLayout, layoutKindOf, layoutOption, type LayoutKind } from '../data/imageLayouts'
 import styles from './BatchGenerateModal.module.css'
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -26,7 +28,7 @@ const CATEGORY_LABEL: Record<Category, string> = {
 /** 生产类目的分组顺序（音频 /「其他」不参与生成）。 */
 const CAT_ORDER: Category[] = ['character', 'costume', 'scene', 'prop']
 
-const RATIO_OPTS = ['3 : 4', '1 : 1', '9 : 16', '16 : 9']
+const LAYOUT_KINDS: Exclude<LayoutKind, 'look'>[] = ['character', 'costume', 'scene', 'prop']
 const COUNT_OPTS = [1, 2, 4, 6]
 const QUALITY_OPTS = ['2K', '1K', '4K']
 const MODEL_OPTS = ['即梦 5.0', '即梦 4.0', 'Seedream 3.0']
@@ -61,6 +63,16 @@ export function BatchGenerateModal({
         .filter((a): a is Asset => !!a && CAT_ORDER.includes(a.category)),
     [assetIds, world],
   )
+
+  const [batchLayouts, setBatchLayouts] = useState(defaultBatchLayouts)
+  const [rowLayouts, setRowLayouts] = useState<Record<string, string>>(() => {
+    const saved: Record<string, string> = {}
+    for (const a of assets) {
+      const kind = layoutKindOf(a, world)
+      if (kind && layoutOption(kind, a.imageLayout)) saved[a.id] = a.imageLayout!
+    }
+    return saved
+  })
 
   // 作用域：当前类目 ↔ 全部生产类目。默认跟随打开时所在的 Tab（与批量删除的作用域对齐）。
   const [scope, setScope] = useState<Category | 'all'>(initialCat ?? 'all')
@@ -158,7 +170,12 @@ export function BatchGenerateModal({
       if (draft !== undefined && draft !== (a.prompt ?? '')) setPrompt(a.id, draft)
     }
     const ids = picked.map((a) => a.id)
-    const r = batchGenerate(ids, PLACEHOLDER, count)
+    const layouts: Record<string, string> = {}
+    for (const a of picked) {
+      const kind = layoutKindOf(a, world)
+      if (kind) layouts[a.id] = effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key
+    }
+    const r = batchGenerate(ids, PLACEHOLDER, count, layouts)
     setConfirm(null)
     onDone(r.message)
     onClose()
@@ -197,19 +214,38 @@ export function BatchGenerateModal({
     )
   }
 
+  function renderRowLayout(a: Asset) {
+    const kind = layoutKindOf(a, world)
+    if (!kind) return null
+    const current = effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind])
+    const batch = effectiveLayout(kind, undefined, batchLayouts[kind])
+    const overridden = rowLayouts[a.id] !== undefined && current.key !== batch.key
+    return <>
+      <LayoutChip kind={kind} value={current.key} title={`${a.name} · 选择出图版式`}
+        hint={`本批${kind === 'look' ? '造型' : CATEGORY_LABEL[kind]}默认：${batch.label}`} overridden={overridden}
+        onChange={key => setRowLayouts(prev => ({ ...prev, [a.id]: key }))}
+        onReset={() => setRowLayouts(prev => { const next = { ...prev }; delete next[a.id]; return next })} />
+      {overridden && <span className={styles.layoutOverride}>已单独设置</span>}
+      {kind === 'look' && <span className={styles.layoutNote}>造型只有这一种</span>}
+    </>
+  }
+
   /** 一行：勾选 + 名字 + 类目 chip + 可编辑提示词 + 参考 pill。isRegen=已有图、重新生成。 */
   function renderRow(a: Asset, isRegen = false) {
     const on = selSet.has(a.id)
     return (
       <div key={a.id} className={`${styles.row} ${isRegen ? styles.rowRegen : ''}`}>
-        <label className={styles.rowHead}>
-          <input type="checkbox" checked={on} onChange={() => toggle(a.id)} />
-          <span className={styles.rowName}>{a.name}</span>
-          <span className={styles.rowChip}>{CATEGORY_LABEL[a.category]}</span>
+        <div className={styles.rowHeader}>
+          <label className={styles.rowHead}>
+            <input type="checkbox" checked={on} onChange={() => toggle(a.id)} />
+            <span className={styles.rowName}>{a.name}</span>
+            <span className={styles.rowChip}>{CATEGORY_LABEL[a.category]}</span>
+          </label>
+          {renderRowLayout(a)}
           {isRegen && (
             <span className={styles.regenTag}>已有 {a.candidates?.length ?? 1} 张 · 重新生成（覆盖）</span>
           )}
-        </label>
+        </div>
         <div className={styles.promptWrap}>
           <span className={styles.promptLabel}>提示词</span>
           <textarea
@@ -255,6 +291,19 @@ export function BatchGenerateModal({
               {allPicked ? '取消全选' : '全选'}
             </button>
           </div>
+        </div>
+
+        <div className={styles.layoutBar}>
+          <strong className={styles.layoutTitle}>出图版式</strong>
+          {LAYOUT_KINDS.filter(kind => scope === 'all' || scope === kind).map(kind => (
+            <div key={kind} className={styles.layoutGroup}>
+              <span>{CATEGORY_LABEL[kind]}</span>
+              <LayoutChip kind={kind} value={batchLayouts[kind]!} size="medium"
+                title={`本批${CATEGORY_LABEL[kind]} · 默认出图版式`} hint="单个资产可在行内单独改"
+                onChange={key => setBatchLayouts(prev => ({ ...prev, [kind]: key }))} />
+            </div>
+          ))}
+          <span className={styles.layoutHelp}>按类别统一设置；单个资产可在行内单独改</span>
         </div>
 
         {/* 顶部提示条（§6.4）：仅当列表里存在 #3 状态的资产。 */}
@@ -323,7 +372,7 @@ export function BatchGenerateModal({
           <div className={styles.params}>
             <select className={styles.sel} defaultValue={MODEL_OPTS[0]}>{MODEL_OPTS.map((o) => <option key={o}>{o}</option>)}</select>
             <select className={styles.sel} defaultValue={QUALITY_OPTS[0]}>{QUALITY_OPTS.map((o) => <option key={o}>{o}</option>)}</select>
-            <select className={styles.sel} defaultValue={RATIO_OPTS[0]}>{RATIO_OPTS.map((o) => <option key={o}>{o}</option>)}</select>
+            <span className={`${styles.sel} ${styles.layoutRatio}`} title="每个资产按所选版式的比例出图，例如脸+三视图 16:9、头像 3:4">比例：随版式</span>
             <select className={styles.sel} value={count} onChange={(e) => setCount(Number(e.target.value))}>
               {COUNT_OPTS.map((o) => <option key={o} value={o}>{o} 张</option>)}
             </select>

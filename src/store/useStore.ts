@@ -225,9 +225,10 @@ interface StoreState {
    *   ① 拓扑排序：参考槽指向本批次内其他资产的，排到后面（被参考的先出图）。
    *   ② 分波落地：同一波同时进 generating，1200ms 后统一 → done；波数 = 依赖深度。
    *   ③ 出图源：usableRefUrls[0] → fields.lookUrl（演示替身）→ placeholderUrl。
+   * layouts 按资产 id 提供版式 key，仅写入实际生成的资产；未提供则保留上次选择。
    * 返回即时结果；各波的 generating / done 跃迁随定时器异步发生。
    */
-  batchGenerate: (assetIds: string[], placeholderUrl: string, countPerAsset?: number) => ActionResult
+  batchGenerate: (assetIds: string[], placeholderUrl: string, countPerAsset?: number, layouts?: Record<string, string>) => ActionResult
   /**
    * 在项目资产库手动新建一份空壳资产（0808）。
    * 产出形态与剧本分析产出的空壳完全一致：status='empty'、无图、无提示词，
@@ -1035,7 +1036,7 @@ export const useStore = create<StoreState>()(
         return ok(`已添加 ${fresh.length} 个参考`)
       },
 
-      batchGenerate: (assetIds, placeholderUrl, countPerAsset = 1) => {
+      batchGenerate: (assetIds, placeholderUrl, countPerAsset = 1, layouts) => {
         const { world, currentUserId } = get()
         const user = findUser(world, currentUserId)
         if (!user) return fail('数据不存在')
@@ -1084,7 +1085,7 @@ export const useStore = create<StoreState>()(
             world: {
               ...s.world,
               assets: s.world.assets.map((a) =>
-                ids.has(a.id) ? { ...a, status: 'generating' as AssetStatus } : a,
+                ids.has(a.id) ? { ...a, ...(layouts?.[a.id] !== undefined ? { imageLayout: layouts[a.id] } : {}), status: 'generating' as AssetStatus } : a,
               ),
             },
           }))

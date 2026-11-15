@@ -1,0 +1,28 @@
+.thumb { display: inline-flex; flex: none; max-width: 100%; overflow: hidden; border-radius: 4px; background: var(--fill); color: var(--text-muted); }
+.thumbActive { color: var(--accent); }
+.fig { fill: currentColor; opacity: .8; }
+.figDark { fill: currentColor; opacity: .4; }
+.panel { fill: currentColor; opacity: .12; }
+.line { fill: none; stroke: currentColor; opacity: .4; }
+.outline { fill: none; stroke: currentColor; stroke-width: 2; opacity: .7; }
+.chip { display: inline-flex; align-items: center; flex: none; gap: 6px; height: 28px; padding: 0 8px 0 3px; border: 1px solid var(--line-mid); border-radius: 7px; background: var(--field); color: var(--text-main); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.medium { height: 34px; gap: 7px; padding: 0 9px 0 4px; border-radius: 8px; font-size: 12.5px; }
+.chip:hover, .chip[aria-expanded='true'], .overridden { border-color: var(--accent); }
+.overridden, .chip[aria-expanded='true'] { background: var(--accent-soft); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fixed { opacity: .75; cursor: default; }
+.fixed:hover { border-color: var(--line-mid); }
+.ratio { color: var(--text-faint); font-size: 11px; }
+.popover.popover { padding: 16px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; border: 1px solid var(--line-mid); border-radius: 12px; background: var(--field); color: var(--text-main); box-shadow: var(--shadow-pop); }
+.panelHead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 15px; }
+.panelHead span { font-size: 12px; color: var(--text-faint); }
+.options { display: flex; gap: 12px; overflow-x: auto; }
+.popover .option { position: relative; box-sizing: border-box; display: flex; flex: 0 0 204px; flex-direction: column; gap: 8px; padding: 8px 8px 12px; border: 1px solid var(--line-mid); border-radius: 10px; background: var(--fill); color: var(--text-main); text-align: left; cursor: pointer; }
+.popover .active, .popover .option:hover { border-color: var(--accent); background: var(--accent-soft); }
+.optionName { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.badge { padding: 1px 5px; border-radius: 5px; background: var(--fill); color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.description { font-size: 12px; line-height: 1.6; color: var(--text-muted); }
+.check { position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--field); }
+.footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--text-muted); font-size: 12.5px; }
+.footer strong { color: var(--accent); }
+.popover .footer button { margin-left: auto; padding: 4px 8px; color: var(--accent); cursor: pointer; }
