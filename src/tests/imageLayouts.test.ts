@@ -58,16 +58,25 @@ describe('出图版式目录与优先级', () => {
 })
 
 describe('比例与单独设置', () => {
-  it('行内比例优先于底栏，其次用版式推荐；非法历史值忽略', () => {
-    const layout = effectiveLayout('character', 'headshot')
-    expect(effectiveRatio('character', layout, '1:1', '21:9')).toBe('1:1')
-    expect(effectiveRatio('character', layout, undefined, '21:9')).toBe('21:9')
-    expect(effectiveRatio('character', layout)).toBe('1:1')
+  it('所有预置版式固定比例，忽略历史单行比例和底栏比例', () => {
+    for (const kind of Object.keys(IMAGE_LAYOUTS) as LayoutKind[]) {
+      for (const layout of IMAGE_LAYOUTS[kind].filter(option => option.key !== 'custom')) {
+        expect(effectiveRatio(kind, layout)).toBe(layout.ratio)
+        for (const ratio of IMAGE_RATIOS) {
+          expect(effectiveRatio(kind, layout, ratio, '21:9')).toBe(layout.ratio)
+          expect(effectiveRatio(kind, layout, undefined, ratio)).toBe(layout.ratio)
+        }
+      }
+    }
+    expect(effectiveRatio('character', effectiveLayout('character', 'seven_view'), '1:1', '9:16')).toBe('16:9')
+  })
+  it('自定义忽略非法历史比例，逐级回退', () => {
+    const layout = effectiveLayout('character', 'custom')
     expect(effectiveRatio('character', layout, 'bad', '21:9')).toBe('21:9')
-    expect(effectiveRatio('character', layout, 'bad', 'bad')).toBe('1:1')
+    expect(effectiveRatio('character', layout, 'bad', 'bad')).toBe('16:9')
     expect(validImageRatio('bad')).toBeUndefined()
     expect(validImageRatio('')).toBeUndefined()
-    for (const ratio of IMAGE_RATIOS) expect(validImageRatio(ratio)).toBe(ratio)
+    for (const ratio of IMAGE_RATIOS) expect(effectiveRatio('character', layout, ratio, '16:9')).toBe(ratio)
   })
   it('自定义仍服从行内和底栏比例，否则回退到该类默认推荐比例', () => {
     for (const kind of Object.keys(IMAGE_LAYOUTS) as LayoutKind[]) {
@@ -77,11 +86,14 @@ describe('比例与单独设置', () => {
       expect(effectiveRatio(kind, layout)).toBe(IMAGE_LAYOUTS[kind][0].ratio)
     }
   })
-  it('版式不同或存在单行比例即单独设置；恢复本批默认同时清除两者', () => {
+  it('版式不同或自定义设有单行比例即单独设置；预置的历史比例不标记', () => {
     expect(isLayoutOverridden('character', 'headshot', 'three_view')).toBe(true)
     expect(isLayoutOverridden('character', 'headshot', 'headshot')).toBe(false)
-    expect(isLayoutOverridden('character', 'headshot', 'headshot', '1:1')).toBe(true)
-    expect(isLayoutOverridden('character', undefined, 'headshot', '21:9')).toBe(true)
+    expect(isLayoutOverridden('character', 'headshot', 'headshot', '1:1')).toBe(false)
+    expect(isLayoutOverridden('character', 'custom', 'custom', '1:1')).toBe(true)
+    expect(isLayoutOverridden('character', 'custom', 'custom')).toBe(false)
+    expect(isLayoutOverridden('character', undefined, 'headshot', '21:9')).toBe(false)
+    expect(isLayoutOverridden('character', undefined, 'custom', '21:9')).toBe(true)
     expect(isLayoutOverridden('character', undefined, 'headshot')).toBe(false)
     expect(isLayoutOverridden('character', 'bad', 'headshot', 'bad')).toBe(false)
   })
@@ -91,14 +103,14 @@ describe('批量生成保存版式与单行比例', () => {
   it('仅实际生成的资产保存选择，分波生成和重新生成保留版式', () => {
     vi.useFakeTimers()
     const r = store.getState().batchGenerate(['d_ajie', 'd_ajie_suit', 'a_cyber_police'], '/placeholder.png', 2, {
-      d_ajie: { layout: 'headshot', ratio: '1:1' }, d_ajie_suit: { layout: 'three_view', ratio: '1:1' }, d_suke: { layout: 'seven_view', ratio: '1:1' }, a_cyber_police: { layout: 'headshot', ratio: '1:1' },
+      d_ajie: { layout: 'custom', ratio: '1:1' }, d_ajie_suit: { layout: 'three_view', ratio: '1:1' }, d_suke: { layout: 'seven_view', ratio: '1:1' }, a_cyber_police: { layout: 'custom', ratio: '1:1' },
     })
     expect(r.ok).toBe(true)
-    expect(asset('d_ajie').imageLayout).toBe('headshot')
+    expect(asset('d_ajie').imageLayout).toBe('custom')
     expect(asset('d_ajie').imageRatio).toBe('1:1')
     vi.runAllTimers()
     expect(asset('d_ajie_suit').imageLayout).toBe('three_view')
-    expect(asset('d_ajie_suit').imageRatio).toBe('1:1')
+    expect(asset('d_ajie_suit').imageRatio).toBeUndefined()
     expect(asset('d_suke').imageLayout).toBeUndefined()
     expect(asset('d_suke').imageRatio).toBeUndefined()
     expect(asset('a_cyber_police').imageLayout).toBeUndefined()
@@ -106,13 +118,13 @@ describe('批量生成保存版式与单行比例', () => {
     expect(asset('d_ajie').candidates).toHaveLength(2)
     store.getState().batchGenerate(['d_ajie'], '/placeholder.png')
     vi.runAllTimers()
-    expect(asset('d_ajie').imageLayout).toBe('headshot')
+    expect(asset('d_ajie').imageLayout).toBe('custom')
     expect(asset('d_ajie').imageRatio).toBe('1:1')
   })
   it('提供版式但未提供单行比例时清除旧比例，自定义和原提示词均保留', () => {
     vi.useFakeTimers()
     const prompt = asset('d_suke').prompt
-    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'headshot', ratio: '1:1' } })
+    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'custom', ratio: '1:1' } })
     vi.runAllTimers()
     store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'custom' } })
     expect(asset('d_suke').imageLayout).toBe('custom')
@@ -122,12 +134,29 @@ describe('批量生成保存版式与单行比例', () => {
     expect(asset('d_suke').prompt).toBe(prompt)
     expect(asset('d_suke').candidates?.[0].prompt).toBe(prompt)
   })
+  it('自定义改为七视图时清除旧比例，即使传入比例也不能保存', () => {
+    vi.useFakeTimers()
+    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'custom', ratio: '1:1' } })
+    vi.runAllTimers()
+    expect(asset('d_suke').imageRatio).toBe('1:1')
+    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'seven_view', ratio: '1:1' } })
+    vi.runAllTimers()
+    expect(asset('d_suke').imageLayout).toBe('seven_view')
+    expect(asset('d_suke').imageRatio).toBeUndefined()
+  })
+  it('自定义也不保存不支持的比例', () => {
+    vi.useFakeTimers()
+    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'custom', ratio: 'bad' } })
+    vi.runAllTimers()
+    expect(asset('d_suke').imageLayout).toBe('custom')
+    expect(asset('d_suke').imageRatio).toBeUndefined()
+  })
   it('生成中的资产被跳过，不覆盖已保存的版式', () => {
     vi.useFakeTimers()
-    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'headshot', ratio: '1:1' } })
+    store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'custom', ratio: '1:1' } })
     expect(store.getState().batchGenerate(['d_suke'], '/placeholder.png', 1, { d_suke: { layout: 'seven_view', ratio: '21:9' } }).ok).toBe(false)
     vi.runAllTimers()
-    expect(asset('d_suke').imageLayout).toBe('headshot')
+    expect(asset('d_suke').imageLayout).toBe('custom')
     expect(asset('d_suke').imageRatio).toBe('1:1')
   })
 })

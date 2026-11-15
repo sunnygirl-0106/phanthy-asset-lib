@@ -275,7 +275,7 @@ export interface Asset {
   /** 上次生成用的出图版式 key。 */
   imageLayout?: string
 
-  /** 上次生成时该行单独选择的比例；不保存底栏统一比例。 */
+  /** 上次生成时该行在自定义版式下单独选择的比例；不保存底栏统一比例。 */
   imageRatio?: string
 
   /**

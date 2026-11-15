@@ -4,21 +4,20 @@
 .scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(2px); }
 .card {
   position: relative; z-index: 1;
-  width: min(920px, 94vw); max-height: 90vh;
+  width: min(1200px, 94vw); max-height: 90vh;
   display: flex; flex-direction: column;
   background: var(--panel-2, #1a1e25); border: 1px solid var(--line-soft); border-radius: 14px;
   overflow: hidden; box-shadow: var(--shadow-float, 0 20px 60px rgba(0, 0, 0, 0.5));
 }
 
-.head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 14px; border-bottom: 1px solid var(--line-soft); }
-.title { margin: 0; font-size: 16px; font-weight: 600; color: var(--text-main); }
-.close { width: 28px; height: 28px; border: none; background: transparent; color: var(--text-muted); font-size: 16px; cursor: pointer; border-radius: 8px; }
+.head { display: flex; align-items: center; gap: 16px; flex: none; padding: 18px 20px 14px; }
+.title { flex: none; margin: 0; font-size: 16px; font-weight: 600; color: var(--text-main); }
+.close { flex: none; margin-left: auto; width: 28px; height: 28px; border: none; background: transparent; color: var(--text-muted); font-size: 16px; cursor: pointer; border-radius: 8px; }
 .close:hover { background: rgba(255, 255, 255, 0.08); color: var(--text-main); }
 
 .hint {
-  margin: 14px 20px 0; padding: 10px 12px; border-radius: 8px;
-  background: rgba(245, 194, 107, 0.12); border: 1px solid rgba(245, 194, 107, 0.28);
-  font-size: 13.5px; line-height: 1.7; color: #f5c26b;
+  flex: 1; min-width: 0; margin: 0;
+  font-size: 12px; line-height: 1.6; color: #f5c26b;
 }
 .hint b { color: #ffd489; font-weight: 600; }
 
@@ -34,11 +33,11 @@
 .body::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
 
 .group { margin-top: 14px; }
+.group + .group { margin-top: 24px; }
 .groupHead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .groupLabel { font-size: 13px; color: var(--text-muted); font-weight: 500; }
-.groupCount { font-size: 12px; color: var(--text-muted); }
-.groupRule { flex: 1; height: 1px; background: var(--line-soft); }
-.groupNote { font-size: 12px; color: var(--text-muted); flex: none; }
+.groupCount { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 6px; background: var(--fill); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.groupNote { margin-left: auto; font-size: 12px; color: var(--text-muted); flex: none; }
 /* 「已生成」分区的口径说明（默认不勾 + 覆盖原图） */
 .groupHint { margin: 6px 0 10px; font-size: 12.5px; line-height: 1.6; color: var(--text-muted); }
 .groupHint b { color: var(--text-1, #e6e8ec); font-weight: 600; }
@@ -128,10 +127,12 @@
 .btnPri { padding: 9px; border-radius: 9px; border: none; background: var(--accent, #4cc2c4); color: #06222a; font-size: 13px; font-weight: 600; cursor: pointer; }
 .btnPri:hover { filter: brightness(1.06); }
 
-/* 出图版式：窄窗口自然换行，保留现有弹窗宽度。 */
-.layoutBar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; flex: none; margin: 12px 20px 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
-.layoutTitle { color: var(--accent); font-size: 13px; }
-.layoutGroup { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
-.layoutHelp { margin-left: auto; font-size: 12px; color: var(--text-faint); }
+/* 出图版式下方用细线分隔资产列表。 */
+.layoutBar { flex: none; margin: 16px 20px 0; padding: 0 0 16px; border-bottom: 1px solid var(--line-soft); }
+.layoutHeading { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+.layoutTitle { flex: none; color: var(--text-main); font-size: 14px; }
+.layoutGroups { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .rowHeader { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 30px; }
 .layoutOverride { color: var(--accent); font-size: 11.5px; }
+
+.sel:disabled { color: var(--text-faint); cursor: not-allowed; opacity: .65; }

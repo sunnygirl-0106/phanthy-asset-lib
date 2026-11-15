@@ -21,6 +21,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { World, User, Asset, AssetRef, AssetSnapshot, AssetStatus, Canvas, Category, FlatImagePayload, Notification, NotificationKind, Voice } from '../data/types'
 import { createSeedWorld, IDS, PROMPT_BY_CATEGORY } from '../data/seed'
+import { validImageRatio } from '../data/imageLayouts'
 import { DEMO_ASSETS, DEMO_IDS, DEMO_LOOK_IDS } from '../data/demoProject'
 import {
   directReuse,
@@ -226,7 +227,8 @@ interface StoreState {
    *   ② 分波落地：同一波同时进 generating，1200ms 后统一 → done；波数 = 依赖深度。
    *   ③ 出图源：usableRefUrls[0] → fields.lookUrl（演示替身）→ placeholderUrl。
    * layouts 按资产 id 提供版式及单行比例，仅写入实际生成的资产。
-   * 提供条目时写入版式、写入或清除单行比例；未提供条目则保留上次选择。
+   * 提供条目时写入版式；仅自定义保存有效单行比例，预置版式清除单行比例。
+   * 未提供条目则保留上次选择。
    * 返回即时结果；各波的 generating / done 跃迁随定时器异步发生。
    */
   batchGenerate: (assetIds: string[], placeholderUrl: string, countPerAsset?: number, layouts?: Record<string, { layout: string; ratio?: string }>) => ActionResult
@@ -1086,7 +1088,7 @@ export const useStore = create<StoreState>()(
             world: {
               ...s.world,
               assets: s.world.assets.map((a) =>
-                ids.has(a.id) ? { ...a, ...(layouts?.[a.id] !== undefined ? { imageLayout: layouts[a.id].layout, imageRatio: layouts[a.id].ratio } : {}), status: 'generating' as AssetStatus } : a,
+                ids.has(a.id) ? { ...a, ...(layouts?.[a.id] !== undefined ? { imageLayout: layouts[a.id].layout, imageRatio: layouts[a.id].layout === 'custom' ? validImageRatio(layouts[a.id].ratio) : undefined } : {}), status: 'generating' as AssetStatus } : a,
               ),
             },
           }))

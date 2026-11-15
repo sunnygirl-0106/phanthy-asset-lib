@@ -80,7 +80,7 @@ export function BatchGenerateModal({
     const saved: Record<string, string> = {}
     for (const a of assets) {
       const ratio = validImageRatio(a.imageRatio)
-      if (ratio) saved[a.id] = ratio
+      if (a.imageLayout === 'custom' && ratio) saved[a.id] = ratio
     }
     return saved
   })
@@ -184,9 +184,9 @@ export function BatchGenerateModal({
     const layouts: Record<string, { layout: string; ratio?: string }> = {}
     for (const a of picked) {
       const kind = layoutKindOf(a, world)
-      if (kind) layouts[a.id] = {
-        layout: effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key,
-        ratio: rowRatios[a.id],
+      if (kind) {
+        const layout = effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key
+        layouts[a.id] = { layout, ratio: layout === 'custom' ? rowRatios[a.id] : undefined }
       }
     }
     const r = batchGenerate(ids, PLACEHOLDER, count, layouts)
@@ -232,14 +232,16 @@ export function BatchGenerateModal({
     const kind = layoutKindOf(a, world)
     if (!kind) return null
     const current = effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind])
-    const batch = effectiveLayout(kind, undefined, batchLayouts[kind])
     const overridden = isLayoutOverridden(kind, rowLayouts[a.id], batchLayouts[kind], rowRatios[a.id])
     return <>
       <LayoutChip kind={kind} value={current.key} title={`${a.name} · 选择出图版式`}
-        hint={`本批${layoutLabel(kind)}默认：${batch.label}`} overridden={overridden}
+        overridden={overridden}
         rowRatio={rowRatios[a.id]} batchRatio={batchRatio}
         onRatioChange={ratio => setRowRatios(prev => ({ ...prev, [a.id]: ratio }))}
-        onChange={key => setRowLayouts(prev => ({ ...prev, [a.id]: key }))}
+        onChange={key => {
+          setRowLayouts(prev => ({ ...prev, [a.id]: key }))
+          if (key !== 'custom') setRowRatios(prev => { const next = { ...prev }; delete next[a.id]; return next })
+        }}
         onReset={() => {
           setRowLayouts(prev => { const next = { ...prev }; delete next[a.id]; return next })
           setRowRatios(prev => { const next = { ...prev }; delete next[a.id]; return next })
@@ -279,6 +281,21 @@ export function BatchGenerateModal({
     )
   }
 
+  function changeBatchLayout(kind: LayoutKind, key: string) {
+    setBatchLayouts(prev => ({ ...prev, [kind]: key }))
+    if (key !== 'custom') setRowRatios(prev => {
+      const next = { ...prev }
+      for (const a of assets) {
+        if (layoutKindOf(a, world) === kind && !rowLayouts[a.id]) delete next[a.id]
+      }
+      return next
+    })
+  }
+
+  const hasCustomLayout = scoped.some(a => {
+    const kind = layoutKindOf(a, world)
+    return kind && effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key === 'custom'
+  })
   const waitingCount = noImage.filter((a) => pendingRefs(world, a).length > 0).length
 
   return (
@@ -288,6 +305,12 @@ export function BatchGenerateModal({
         {/* 头 */}
         <div className={styles.head}>
           <h3 className={styles.title}>{title}</h3>
+          {hasWaiting && (
+            <p className={styles.hint}>
+              本次有 <b>{waitingCount} 项</b>资产需参考其他资产的成品图，<b>已默认不勾选</b>。
+              建议先生成被参考的资产、确认效果后再生成它们，形象更稳定；如需一并生成，勾选即可。
+            </p>
+          )}
           <button className={styles.close} title="关闭" onClick={onClose}>✕</button>
         </div>
 
@@ -312,25 +335,17 @@ export function BatchGenerateModal({
         </div>
 
         <div className={styles.layoutBar}>
-          <strong className={styles.layoutTitle}>出图版式</strong>
-          {LAYOUT_KINDS.filter(kind => scope === 'all' || scope === kind || (scope === 'character' && kind === 'look')).map(kind => (
-            <div key={kind} className={styles.layoutGroup}>
-              <span>{layoutLabel(kind)}</span>
-              <LayoutChip kind={kind} value={batchLayouts[kind]!} size="medium"
-                title={`本批${layoutLabel(kind)} · 默认出图版式`} hint="单个资产可在行内单独改"
-                onChange={key => setBatchLayouts(prev => ({ ...prev, [kind]: key }))} />
-            </div>
-          ))}
-          <span className={styles.layoutHelp}>按类别统一设置；单个资产可在行内单独改</span>
-        </div>
-
-        {/* 顶部提示条（§6.4）：仅当列表里存在 #3 状态的资产。 */}
-        {hasWaiting && (
-          <div className={styles.hint}>
-            本次有 <b>{waitingCount} 项</b>资产需参考其他资产的成品图，<b>已默认不勾选</b>。
-            建议先生成被参考的资产、确认效果后再生成它们，形象更稳定；如需一并生成，勾选即可。
+          <div className={styles.layoutHeading}>
+            <strong className={styles.layoutTitle}>出图版式</strong>
           </div>
-        )}
+          <div className={styles.layoutGroups}>
+            {LAYOUT_KINDS.filter(kind => scope === 'all' || scope === kind || (scope === 'character' && kind === 'look')).map(kind => (
+              <LayoutChip key={kind} kind={kind} value={batchLayouts[kind]!} size="medium" categoryLabel={layoutLabel(kind)}
+                title={`${layoutLabel(kind)} · 出图版式`}
+                onChange={key => changeBatchLayout(kind, key)} />
+            ))}
+          </div>
+        </div>
 
         {/* 主体：统一按状态分区——待生成 / 生成中 / 已生成（不再按资产类型拆组）。 */}
         <div className={styles.body}>
@@ -339,7 +354,6 @@ export function BatchGenerateModal({
               <div className={styles.groupHead}>
                 <span className={styles.groupLabel}>待生成</span>
                 <span className={styles.groupCount}>{noImageSorted.length}</span>
-                <span className={styles.groupRule} aria-hidden />
               </div>
               {noImageSorted.map((a) => renderRow(a))}
             </section>
@@ -350,7 +364,6 @@ export function BatchGenerateModal({
               <div className={styles.groupHead}>
                 <span className={styles.groupLabel}>生成中</span>
                 <span className={styles.groupCount}>{generatingNow.length}</span>
-                <span className={styles.groupRule} aria-hidden />
               </div>
               {generatingNow.map((a) => (
                 <div key={a.id} className={`${styles.row} ${styles.rowDone}`}>
@@ -369,7 +382,6 @@ export function BatchGenerateModal({
               <div className={styles.groupHead}>
                 <span className={styles.groupLabel}>已生成</span>
                 <span className={styles.groupCount}>{hasImage.length}</span>
-                <span className={styles.groupRule} aria-hidden />
                 <span className={styles.groupNote}>勾选后将重新生成，新图覆盖原图</span>
               </div>
               {hasImage.map((a) => renderRow(a, true))}
@@ -390,9 +402,10 @@ export function BatchGenerateModal({
           <div className={styles.params}>
             <select className={styles.sel} defaultValue={MODEL_OPTS[0]}>{MODEL_OPTS.map((o) => <option key={o}>{o}</option>)}</select>
             <select className={styles.sel} defaultValue={QUALITY_OPTS[0]}>{QUALITY_OPTS.map((o) => <option key={o}>{o}</option>)}</select>
-            <select className={styles.sel} aria-label="本批画面比例" value={batchRatio} onChange={e => setBatchRatio(e.target.value)}>
-              <option value="">比例：随版式</option>
-              {IMAGE_RATIOS.map(ratio => <option key={ratio} value={ratio}>比例：{ratio}</option>)}
+            <select className={styles.sel} aria-label="自定义版式统一比例" title="仅对自定义版式生效，预置版式比例固定"
+              disabled={!hasCustomLayout} value={hasCustomLayout ? batchRatio : ''} onChange={e => setBatchRatio(e.target.value)}>
+              <option value="">{hasCustomLayout ? '自定义比例：默认' : '比例：随版式'}</option>
+              {IMAGE_RATIOS.map(ratio => <option key={ratio} value={ratio}>自定义比例：{ratio}</option>)}
             </select>
             <select className={styles.sel} value={count} onChange={(e) => setCount(Number(e.target.value))}>
               {COUNT_OPTS.map((o) => <option key={o} value={o}>{o} 张</option>)}

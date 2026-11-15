@@ -2,7 +2,7 @@ import type { Asset, World } from './types'
 
 export type LayoutKind = 'character' | 'look' | 'costume' | 'scene' | 'prop'
 export interface ImageLayout { key: string; label: string; ratio: string | null; description: string }
-/** 版式只推荐比例，最终比例由单行和本批设置决定。 */
+/** 仅自定义版式允许选择比例；预置版式固定使用目录中的比例。 */
 export const IMAGE_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '21:9'] as const
 export const IMAGE_LAYOUTS: Record<LayoutKind, readonly ImageLayout[]> = {
   character: [
@@ -66,11 +66,13 @@ export function defaultBatchLayouts(): BatchLayouts {
 export function validImageRatio(value?: string): string | undefined {
   return IMAGE_RATIOS.find(ratio => ratio === value)
 }
-/** 单行 → 底栏 → 版式推荐 → 该类默认推荐（自定义兜底）。 */
+/** 预置版式固定比例；自定义按单行 → 底栏 → 该类默认比例。 */
 export function effectiveRatio(kind: LayoutKind, layout: ImageLayout, rowRatio?: string, batchRatio?: string): string {
-  return validImageRatio(rowRatio) ?? validImageRatio(batchRatio) ?? layout.ratio ?? IMAGE_LAYOUTS[kind][0].ratio!
+  if (layout.key !== 'custom') return layout.ratio ?? IMAGE_LAYOUTS[kind][0].ratio!
+  return validImageRatio(rowRatio) ?? validImageRatio(batchRatio) ?? IMAGE_LAYOUTS[kind][0].ratio!
 }
 export function isLayoutOverridden(kind: LayoutKind, rowKey?: string, batchKey?: string, rowRatio?: string): boolean {
-  return effectiveLayout(kind, rowKey, batchKey).key !== effectiveLayout(kind, undefined, batchKey).key
-    || validImageRatio(rowRatio) !== undefined
+  const layout = effectiveLayout(kind, rowKey, batchKey)
+  return layout.key !== effectiveLayout(kind, undefined, batchKey).key
+    || (layout.key === 'custom' && validImageRatio(rowRatio) !== undefined)
 }
