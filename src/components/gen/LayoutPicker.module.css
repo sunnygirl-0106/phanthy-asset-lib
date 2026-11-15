@@ -10,19 +10,29 @@
 .chip:hover, .chip[aria-expanded='true'], .overridden { border-color: var(--accent); }
 .overridden, .chip[aria-expanded='true'] { background: var(--accent-soft); }
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fixed { opacity: .75; cursor: default; }
-.fixed:hover { border-color: var(--line-mid); }
 .ratio { color: var(--text-faint); font-size: 11px; }
-.popover.popover { padding: 16px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; border: 1px solid var(--line-mid); border-radius: 12px; background: var(--field); color: var(--text-main); box-shadow: var(--shadow-pop); }
+.popover.popover { width: 680px; padding: 16px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; border: 1px solid var(--line-mid); border-radius: 12px; background: var(--field); color: var(--text-main); box-shadow: var(--shadow-pop); }
 .panelHead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 15px; }
 .panelHead span { font-size: 12px; color: var(--text-faint); }
-.options { display: flex; gap: 12px; overflow-x: auto; }
-.popover .option { position: relative; box-sizing: border-box; display: flex; flex: 0 0 204px; flex-direction: column; gap: 8px; padding: 8px 8px 12px; border: 1px solid var(--line-mid); border-radius: 10px; background: var(--fill); color: var(--text-main); text-align: left; cursor: pointer; }
+.options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.popover .option { position: relative; box-sizing: border-box; display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 8px 8px 12px; border: 1px solid var(--line-mid); border-radius: 10px; background: var(--fill); color: var(--text-main); text-align: left; cursor: pointer; }
 .popover .active, .popover .option:hover { border-color: var(--accent); background: var(--accent-soft); }
-.optionName { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.optionName { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; }
 .badge { padding: 1px 5px; border-radius: 5px; background: var(--fill); color: var(--text-muted); font-size: 11px; white-space: nowrap; }
-.description { font-size: 12px; line-height: 1.6; color: var(--text-muted); }
+.description { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
 .check { position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--field); }
 .footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--text-muted); font-size: 12.5px; }
 .footer strong { color: var(--accent); }
 .popover .footer button { margin-left: auto; padding: 4px 8px; color: var(--accent); cursor: pointer; }
+
+.cut { fill: none; stroke: rgba(0,0,0,.55); stroke-width: 1.6; stroke-linecap: round; }
+.dash { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .8; }
+.bar { fill: rgba(0,0,0,.5); }
+.ratioAccent { color: var(--accent); }
+.option .thumb { width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; }
+.customNote, .ratioWarning { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
+.ratioSection { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.ratioChoices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.ratioChoices > span { color: var(--text-muted); margin-right: 4px; }
+.popover .ratioChoices button { padding: 5px 10px; border: 1px solid var(--line-mid); border-radius: 999px; background: var(--fill); color: var(--text-main); font: inherit; cursor: pointer; }
+.popover .ratioChoices button[aria-pressed='true'], .popover .ratioChoices button:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }

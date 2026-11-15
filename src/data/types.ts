@@ -275,6 +275,9 @@ export interface Asset {
   /** 上次生成用的出图版式 key。 */
   imageLayout?: string
 
+  /** 上次生成时该行单独选择的比例；不保存底栏统一比例。 */
+  imageRatio?: string
+
   /**
    * 定稿图（0803，原 cover 语义升级）：这份资产对外就长这样——
    * 卡片封面、被引用时用的都是它。空壳（status==='empty'）时为空串。
