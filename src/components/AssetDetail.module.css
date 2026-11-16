@@ -593,12 +593,16 @@
 .genLeft::-webkit-scrollbar-thumb { background: #2b323c; border-radius: 8px; }
 .gfield { display: flex; flex-direction: column; gap: 9px; }
 /* 提示词那一格吃满左栏剩余高度（0805 · 改动四 4.1）：参考图 / 参数 / 底部被挤到下方。 */
-.gfieldGrow { flex: 1; min-height: 0; }
+.gfieldGrow { flex: 1 0 auto; min-height: 0; }
 .flabel { font-size: 13.5px; font-weight: 500; color: rgba(255, 255, 255, 0.8); display: flex; align-items: center; gap: 5px; }
 .req { color: #ff6b6b; font-size: 13px; }
 
-/* 提示词输入框 + 右下角展开角标：wrapper 接手撑满高度，角标绝对定位坐在框右下角。 */
-.promptWrap { position: relative; flex: 1; min-height: 250px; display: flex; }
+/* 输入区和只读预览共用外框；展开角标始终留在输入区右下角。 */
+.layoutChip { margin-left: auto; }
+.promptWrap { flex: 1; min-height: 250px; display: flex; flex-direction: column;
+  background: var(--gen-well); border: 1px solid var(--gen-line); border-radius: 14px; }
+.promptWrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
+.promptInput { position: relative; display: flex; flex: 1; min-height: 250px; }
 /* 「⤢ 展开」收成框内右下角玻璃角标（无文字、不占标签行）：hover 提示词框才淡入。 */
 .expandCorner {
   position: absolute; right: 12px; bottom: 12px; z-index: 2;
@@ -701,10 +705,10 @@
 /* 提示词吃满左栏所有剩余高度（0805 · 改动四 4.1）：不再固定 160px。 */
 .genPrompt {
   width: 100%; box-sizing: border-box; flex: 1; min-height: 250px; resize: none;
-  background: var(--gen-well); border: 1px solid var(--gen-line); border-radius: 14px;
-  color: #d6d6dc; font-family: inherit; font-size: 14px; line-height: 1.9; padding: 16px 18px;
+  background: transparent; border: 0; border-radius: 14px;
+  color: #d6d6dc; font-family: inherit; font-size: 14px; line-height: 1.9; padding: 16px 18px 44px;
 }
-.genPrompt:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
+.genPrompt:focus { outline: none; }
 .genPrompt::placeholder { color: rgba(255, 255, 255, 0.3); }
 
 /* 提示词文本域滑条（提示词很长上下滚动时）：去掉轨道"框框"、极细极淡，尽量弱化存在感。 */
@@ -826,12 +830,15 @@
 }
 .promptExpandHead { display: flex; align-items: center; justify-content: space-between; }
 .promptExpandHead span { font-size: 16px; font-weight: 600; color: #f2f2f4; }
+.promptExpandWrap { min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+  background: var(--field); border: 1px solid var(--line-soft); border-radius: 14px; }
+.promptExpandWrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
 .promptExpandArea {
-  flex: 1; min-height: 380px; resize: none; box-sizing: border-box;
-  background: var(--field); border: 1px solid var(--line-soft); border-radius: 14px; padding: 16px 18px;
+  width: 100%; flex: 1 0 auto; min-height: 380px; resize: none; box-sizing: border-box;
+  background: transparent; border: 0; border-radius: 14px; padding: 16px 18px;
   color: #e9ecf1; font-family: inherit; font-size: 15px; line-height: 1.9;
 }
-.promptExpandArea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1); }
+.promptExpandArea:focus { outline: none; }
 .promptExpandFoot { display: flex; justify-content: flex-end; }
 
 /* ── 中栏：定稿大图 + 动作 + 音色（对齐设计稿：无背景、无内边距，坐在弹窗底色上）── */

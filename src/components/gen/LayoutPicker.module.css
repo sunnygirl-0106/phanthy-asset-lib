@@ -27,3 +27,5 @@
 .ratioChoices > span { color: var(--text-muted); margin-right: 4px; }
 .popover .ratioChoices button { padding: 5px 10px; border: 1px solid var(--line-mid); border-radius: 999px; background: var(--fill); color: var(--text-main); font: inherit; cursor: pointer; }
 .popover .ratioChoices button[aria-pressed='true'], .popover .ratioChoices button:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+.chip:disabled { opacity: .45; cursor: not-allowed; }

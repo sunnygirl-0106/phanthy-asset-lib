@@ -136,3 +136,5 @@
 .field.flash>span{animation:flashText 1.2s ease-out}
 @keyframes flash{from{background:rgba(var(--accent-rgb),.22)}to{background:transparent}}
 @keyframes flashText{from,to{color:var(--accent)}}
+
+.fieldNote { font-size: 10px; color: var(--text-faint); }

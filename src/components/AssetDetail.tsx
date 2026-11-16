@@ -21,6 +21,9 @@ import { canDirectReuse, canFavorite, canReuseFromTeam, canRemovePlazaAsset, can
 import { coverOf, resolveRefs, pendingRefs as pendingRefsOf, usableRefUrls } from '../services/assetService'
 import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_PARAMS, IMAGE_MODELS, fitParams, switchMessage, type ImageModelId, type ImageParams, type ParamKey } from '../data/imageModels'
 import GenSettingsBar from './gen/GenSettingsBar'
+import { LayoutChip } from './gen/LayoutPicker'
+import LayoutTextPreview from './gen/LayoutTextPreview'
+import { IMAGE_LAYOUTS, IMAGE_RATIOS, effectiveLayout, effectiveRatio, layoutKindOf, validImageRatio } from '../data/imageLayouts'
 import { IcGem } from './gen/icons'
 import { PRESET_VOICES } from '../data/presetVoices'
 import { CanvasAssetPanel, type PickedRef } from './canvas/CanvasAssetPanel'
@@ -314,6 +317,7 @@ export function AssetDetail({
   const runSetFinal = useStore((s) => s.runSetFinal)
   const appendCandidates = useStore((s) => s.appendCandidates)
   const setPrompt = useStore((s) => s.setPrompt)
+  const setImageLayout = useStore((s) => s.setImageLayout)
   const setSelfRef = useStore((s) => s.setSelfRef)
   const removeRef = useStore((s) => s.removeRef)
   const addImageRefs = useStore((s) => s.addImageRefs)
@@ -367,15 +371,38 @@ export function AssetDetail({
   const [centerKeptId, setCenterKeptId] = useState<string | null>(null)
   // 生成参数只在本地 UI 保存，不进 store，也不计入未保存改动。
   const [genModel, setGenModel] = useState<ImageModelId>(DEFAULT_IMAGE_MODEL)
-  const [genParams, setGenParams] = useState<ImageParams>(() => fitParams(DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_PARAMS).params)
+  const layoutKind = asset ? layoutKindOf(asset, world) : null
+  const [layoutSelection, setLayoutSelection] = useState(() => ({ assetId, kind: layoutKind, key: asset?.imageLayout }))
+  // ratio 只存一份自定义比例；预置版式的生效比例在渲染时派生，不覆盖自定义值。
+  const initialRatio = layoutKind
+    ? (asset?.imageLayout === 'custom' ? validImageRatio(asset.imageRatio) : undefined) ?? IMAGE_LAYOUTS[layoutKind][0].ratio!
+    : DEFAULT_IMAGE_PARAMS.ratio
+  const [genParamDraft, setGenParamDraft] = useState<ImageParams>(() => ({
+    ...fitParams(DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_PARAMS).params, ratio: initialRatio,
+  }))
+  if (layoutSelection.assetId !== assetId || layoutSelection.kind !== layoutKind) {
+    setLayoutSelection({ assetId, kind: layoutKind, key: asset?.imageLayout })
+    setGenParamDraft(p => ({ ...p, ratio: initialRatio }))
+  }
+  const currentLayout = layoutKind ? effectiveLayout(layoutKind, layoutSelection.key) : null
+  const genParams = layoutKind && currentLayout
+    ? { ...genParamDraft, ratio: effectiveRatio(layoutKind, currentLayout, genParamDraft.ratio) }
+    : genParamDraft
+  const changeLayoutRatio = (ratio?: string) => {
+    if (layoutKind) setGenParamDraft(p => ({ ...p, ratio: validImageRatio(ratio) ?? IMAGE_LAYOUTS[layoutKind][0].ratio! }))
+  }
+  const changeGenParams = (params: ImageParams) => {
+    setGenParamDraft({ ...params, ratio: layoutKind && currentLayout?.key !== 'custom' ? genParamDraft.ratio : params.ratio })
+  }
   const [flash, setFlash] = useState<ParamKey[]>([])
   const flashTimer = useRef<ReturnType<typeof window.setTimeout>>()
   useEffect(() => () => window.clearTimeout(flashTimer.current), [])
   const cost = genParams.count * IMAGE_MODELS[genModel].costPerImage
   const changeModel = (m: ImageModelId) => {
     if (m === genModel) return
-    const { params, changed } = fitParams(genModel, m, genParams)
-    setGenModel(m); setGenParams(params)
+    const fitted = fitParams(genModel, m, genParams)
+    const changed = layoutKind ? fitted.changed.filter(c => c.key !== 'ratio') : fitted.changed
+    setGenModel(m); setGenParamDraft({ ...fitted.params, ratio: layoutKind ? genParamDraft.ratio : fitted.params.ratio })
     window.clearTimeout(flashTimer.current)
     setFlash(changed.map((c) => c.key))
     if (changed.length) {
@@ -678,6 +705,7 @@ export function AssetDetail({
     // 其余字段（名称 / 定稿 / 参考图 / 音色）本来就即时写了 store，只是会被退出回滚，
     // 所以这里把基线整份重置成"当前状态"，等于把它们一并接受下来。
     if (promptDraft !== (asset!.prompt ?? '')) setPrompt(asset!.id, promptDraft)
+    if (currentLayout) setImageLayout(asset!.id, currentLayout.key, genParams.ratio)
     commitBaseline()
     setGenerating(genParams.count)
     const src = genSourceOf(asset!, usableRefUrls(world, asset!)[0])
@@ -1640,15 +1668,24 @@ export function AssetDetail({
               <div className={`${styles.gfield} ${styles.gfieldGrow}`}>
                 <div className={styles.flabel}>
                   提示词 <span className={styles.req}>*</span>
+                  {layoutKind && currentLayout && <span className={styles.layoutChip}>
+                    <LayoutChip key={assetId} kind={layoutKind} value={currentLayout.key} size="small"
+                      title={`${asset.name} · 选择出图版式`} overridden={false} disabled={generating !== null}
+                      rowRatio={genParamDraft.ratio} onRatioChange={changeLayoutRatio}
+                      onChange={key => setLayoutSelection({ assetId, kind: layoutKind, key })} />
+                  </span>}
                 </div>
                 <div className={styles.promptWrap}>
-                  <textarea
-                    className={styles.genPrompt}
-                    value={promptDraft}
-                    onChange={(e) => setPromptDraft(e.target.value)}
-                    placeholder="描述你想要的画面…"
-                  />
-                  <button className={styles.expandCorner} onClick={() => setPromptExpand(true)} title="展开编辑">⤢</button>
+                  <div className={styles.promptInput}>
+                    <textarea
+                      className={styles.genPrompt}
+                      value={promptDraft}
+                      onChange={(e) => setPromptDraft(e.target.value)}
+                      placeholder="描述你想要的画面…"
+                    />
+                    <button className={styles.expandCorner} onClick={() => setPromptExpand(true)} title="展开编辑">⤢</button>
+                  </div>
+                  {layoutKind && currentLayout && <LayoutTextPreview key={assetId} kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true} />}
                 </div>
               </div>
 
@@ -1968,7 +2005,11 @@ export function AssetDetail({
           <div className={styles.genFootBar}>
             <div className={styles.footLeft}>
               <GenSettingsBar model={genModel} params={genParams} onModelChange={changeModel}
-                onParamsChange={setGenParams} flash={flash} disabled={generating !== null} />
+                onParamsChange={changeGenParams} flash={flash} disabled={generating !== null}
+                ratioOptions={layoutKind ? IMAGE_RATIOS : undefined}
+                paramLocks={currentLayout && currentLayout.key !== 'custom' ? {
+                  ratio: { value: genParams.ratio, note: '随版式', reason: '预置版式的比例固定，选「自定义」后可以改' },
+                } : undefined} />
             </div>
             <div className={styles.footRight}>
               {/* 生成即保存（0814 · PRD #15.1）：把这句写在按钮旁边，
@@ -2010,13 +2051,16 @@ export function AssetDetail({
                 <span>提示词</span>
                 <button className={styles.close} title="收起" onClick={() => setPromptExpand(false)}>✕</button>
               </div>
-              <textarea
-                className={styles.promptExpandArea}
-                value={promptDraft}
-                onChange={(e) => setPromptDraft(e.target.value)}
-                placeholder="描述你想要的画面…"
-                autoFocus
-              />
+              <div className={styles.promptExpandWrap}>
+                <textarea
+                  className={styles.promptExpandArea}
+                  value={promptDraft}
+                  onChange={(e) => setPromptDraft(e.target.value)}
+                  placeholder="描述你想要的画面…"
+                  autoFocus
+                />
+                {layoutKind && currentLayout && <LayoutTextPreview kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true} />}
+              </div>
               <div className={styles.promptExpandFoot}>
                 <button className={styles.btnGhost} onClick={() => setPromptExpand(false)}>收起</button>
               </div>

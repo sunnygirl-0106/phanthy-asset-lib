@@ -19,6 +19,7 @@ import { resolveRefs, pendingRefs, refsReady } from '../services/assetService'
 import { COST_PER_IMAGE } from '../data/pricing'
 import { assetUrl } from '../utils/assets'
 import { LayoutChip } from './gen/LayoutPicker'
+import LayoutTextPreview from './gen/LayoutTextPreview'
 import { defaultBatchLayouts, effectiveLayout, IMAGE_RATIOS, isLayoutOverridden, layoutKindOf, layoutOption, validImageRatio, type LayoutKind } from '../data/imageLayouts'
 import styles from './BatchGenerateModal.module.css'
 
@@ -253,6 +254,7 @@ export function BatchGenerateModal({
   /** 一行：勾选 + 名字 + 类目 chip + 可编辑提示词 + 参考 pill。isRegen=已有图、重新生成。 */
   function renderRow(a: Asset, isRegen = false) {
     const on = selSet.has(a.id)
+    const kind = layoutKindOf(a, world)
     return (
       <div key={a.id} className={`${styles.row} ${isRegen ? styles.rowRegen : ''}`}>
         <div className={styles.rowHeader}>
@@ -268,13 +270,16 @@ export function BatchGenerateModal({
         </div>
         <div className={styles.promptWrap}>
           <span className={styles.promptLabel}>提示词</span>
-          <textarea
-            className={styles.promptEdit}
-            rows={2}
-            value={promptOf(a)}
-            onChange={(e) => setDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
-            placeholder="描述你想要的画面…"
-          />
+          <div className={styles.promptBox}>
+            <textarea
+              className={styles.promptEdit}
+              rows={2}
+              value={promptOf(a)}
+              onChange={(e) => setDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
+              placeholder="描述你想要的画面…"
+            />
+            {kind && <LayoutTextPreview kind={kind} layoutKey={effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key} defaultOpen={false} />}
+          </div>
         </div>
         {renderRefs(a)}
       </div>

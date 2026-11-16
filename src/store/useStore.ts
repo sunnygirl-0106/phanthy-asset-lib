@@ -185,6 +185,8 @@ interface StoreState {
   appendCandidates: (assetId: string, urls: string[]) => ActionResult
   /** 编辑提示词（左栏 textarea 失焦 / 生成时提交）。只改这一份的 prompt。 */
   setPrompt: (assetId: string, prompt: string) => ActionResult
+  /** 单个生成时记住版式；只有自定义保存有效比例。 */
+  setImageLayout: (assetId: string, layout: string, ratio?: string) => ActionResult
   /**
    * 【0813】开关「当前定稿作为参考图」第一槽，并持久化到资产（selfRefOff）。
    * on=false 时存 selfRefOff:true（不以定稿为底）；on=true 清掉字段回到默认开启。
@@ -884,6 +886,23 @@ export const useStore = create<StoreState>()(
           },
         }))
         return ok(autoFinal ? `已生成 ${added.length} 张，第一张已设为定稿` : `已生成 ${added.length} 张`)
+      },
+
+      setImageLayout: (assetId, layout, ratio) => {
+        const { world, currentUserId } = get()
+        const user = findUser(world, currentUserId)
+        const asset = findAsset(world, assetId)
+        if (!user || !asset) return fail('数据不存在')
+        if (!canRegenerate(user, asset)) return fail('你没有权限设置这份资产的出图版式')
+        set((s) => ({
+          world: {
+            ...s.world,
+            assets: s.world.assets.map((a) => a.id === assetId
+              ? { ...a, imageLayout: layout, imageRatio: layout === 'custom' ? validImageRatio(ratio) : undefined }
+              : a),
+          },
+        }))
+        return ok('出图版式已更新')
       },
 
       setPrompt: (assetId, prompt) => {

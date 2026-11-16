@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { defaultBatchLayouts, defaultLayoutKey, effectiveLayout, effectiveRatio, IMAGE_LAYOUTS, IMAGE_RATIOS, isLayoutOverridden, validImageRatio, layoutKindOf, layoutOption, type LayoutKind } from '../data/imageLayouts'
+import { composePrompt, layoutText, defaultBatchLayouts, defaultLayoutKey, effectiveLayout, effectiveRatio, IMAGE_LAYOUTS, IMAGE_RATIOS, isLayoutOverridden, validImageRatio, layoutKindOf, layoutOption, type LayoutKind } from '../data/imageLayouts'
 import type { Asset } from '../data/types'
+import layoutTextFixture from '../../doc/附件-1116-版式文字.json'
 
 let store: typeof import('../store/useStore').useStore
 beforeAll(async () => {
@@ -158,5 +159,67 @@ describe('批量生成保存版式与单行比例', () => {
     vi.runAllTimers()
     expect(asset('d_suke').imageLayout).toBe('custom')
     expect(asset('d_suke').imageRatio).toBe('1:1')
+  })
+})
+
+
+describe('版式文字与完整提示词', () => {
+  it('24 段预置文字与生产附件逐字一致，自定义文字为空', () => {
+    let count = 0
+    for (const kind of Object.keys(IMAGE_LAYOUTS) as LayoutKind[]) {
+      const expected: Record<string, string> = layoutTextFixture[kind]
+      expect(IMAGE_LAYOUTS[kind].filter(o => o.key !== 'custom').map(o => o.key).sort()).toEqual(Object.keys(expected).sort())
+      for (const layout of IMAGE_LAYOUTS[kind]) {
+        expect(layout.text).toBe(layout.key === 'custom' ? '' : expected[layout.key])
+        expect(layoutText(kind, layout.key)).toBe(layout.text)
+        if (layout.key !== 'custom') count++
+      }
+      expect(layoutText(kind, 'unknown')).toBe('')
+    }
+    expect(count).toBe(24)
+  })
+  it('预置文字以空行追加，仅去掉用户提示词的尾部空白', () => {
+    for (const kind of Object.keys(IMAGE_LAYOUTS) as LayoutKind[]) {
+      for (const layout of IMAGE_LAYOUTS[kind].filter(o => o.key !== 'custom')) {
+        expect(composePrompt('  人物描述  \n\t', kind, layout.key)).toBe('  人物描述\n\n' + layout.text)
+        expect(composePrompt('', kind, layout.key)).toBe('\n\n' + layout.text)
+      }
+      expect(composePrompt('  原提示词  \n', kind, 'custom')).toBe('  原提示词  \n')
+      expect(composePrompt('原提示词  ', kind, 'unknown')).toBe('原提示词  ')
+    }
+  })
+})
+
+describe('单个生成保存版式', () => {
+  it('自定义保存有效比例，预置、未传及非法比例清除历史值，不污染提示词', () => {
+    const original = asset('d_suke')
+    const other = asset('d_ajie')
+    for (const ratio of IMAGE_RATIOS) {
+      expect(store.getState().setImageLayout('d_suke', 'custom', ratio).ok).toBe(true)
+      expect(asset('d_suke').imageRatio).toBe(ratio)
+    }
+    for (const [key, ratio] of [['headshot', '21:9'], ['custom', undefined], ['custom', 'bad']]) {
+      store.getState().setImageLayout('d_suke', 'custom', '21:9')
+      store.getState().setImageLayout('d_suke', key!, ratio)
+      expect(asset('d_suke').imageLayout).toBe(key)
+      expect(asset('d_suke').imageRatio).toBeUndefined()
+      expect(asset('d_suke').prompt).toBe(original.prompt)
+      expect(asset('d_suke').candidates).toEqual(original.candidates)
+    }
+    expect(asset('d_ajie')).toBe(other)
+  })
+  it('没有生成权限或资产不存在时不写入', () => {
+    const before = store.getState().world
+    expect(store.getState().setImageLayout('missing', 'headshot').ok).toBe(false)
+    expect(store.getState().setImageLayout('a_cyber_police', 'custom', '1:1').ok).toBe(false)
+    expect(store.getState().world).toBe(before)
+  })
+  it('生成候选图仍保留原提示词，回滚定义层不撤销已生成时的版式', () => {
+    const original = asset('d_suke')
+    store.getState().setImageLayout('d_suke', 'headshot')
+    store.getState().appendCandidates('d_suke', ['/generated.png'])
+    store.getState().revertAssetFields('d_suke', original)
+    expect(asset('d_suke').imageLayout).toBe('headshot')
+    expect(asset('d_suke').candidates?.slice(-1)[0]?.prompt).toBe(original.prompt)
   })
 })

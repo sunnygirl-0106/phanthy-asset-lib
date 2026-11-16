@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { IMAGE_LAYOUTS, IMAGE_RATIOS, effectiveLayout, effectiveRatio, type LayoutKind } from '../../data/imageLayouts'
 import { assetUrl } from '../../utils/assets'
 import Overlay from './Overlay'
@@ -23,13 +23,15 @@ export function LayoutThumb({ kind, layoutKey, label, width, active = false }: L
 
 interface LayoutChipProps {
   kind: LayoutKind; value: string; title: string
+  disabled?: boolean
   overridden?: boolean; size?: 'small' | 'medium'; categoryLabel?: string
   rowRatio?: string; batchRatio?: string; onRatioChange?: (ratio?: string) => void
   onChange: (key: string) => void; onReset?: () => void
 }
 
-export function LayoutChip({ kind, value, title, overridden = false, size = 'small', categoryLabel, rowRatio, batchRatio, onRatioChange, onChange, onReset }: LayoutChipProps) {
+export function LayoutChip({ kind, value, title, disabled = false, overridden = false, size = 'small', categoryLabel, rowRatio, batchRatio, onRatioChange, onChange, onReset }: LayoutChipProps) {
   const [open, setOpen] = useState(false)
+  useEffect(() => { if (disabled) setOpen(false) }, [disabled])
   const anchor = useRef<HTMLButtonElement>(null)
   const options = IMAGE_LAYOUTS[kind]
   const current = effectiveLayout(kind, value)
@@ -44,8 +46,8 @@ export function LayoutChip({ kind, value, title, overridden = false, size = 'sma
     <span aria-hidden>⌄</span>
   </>
   return <>
-    <button ref={anchor} type="button" className={className} aria-label={`${title}：${current.label}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(v => !v)}>{body}</button>
-    {open && <Overlay anchor={anchor} label={title} onClose={() => setOpen(false)} className={styles.popover}>
+    <button ref={anchor} type="button" disabled={disabled} className={className} aria-label={`${title}：${current.label}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(v => !v)}>{body}</button>
+    {open && !disabled && <Overlay anchor={anchor} label={title} onClose={() => setOpen(false)} className={styles.popover}>
       <div className={styles.panelHead}><strong>{title}</strong></div>
       <div className={styles.options}>
         {options.map((option, index) => {

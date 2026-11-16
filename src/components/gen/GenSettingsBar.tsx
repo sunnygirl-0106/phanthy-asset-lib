@@ -12,6 +12,9 @@ interface Props {
   onParamsChange: (p: ImageParams) => void
   flash?: ParamKey[]
   disabled?: boolean
+  /** 版式模式使用统一比例目录；省略时沿用模型配置。 */
+  ratioOptions?: readonly string[]
+  paramLocks?: Partial<Record<ParamKey, { value: string | number; note?: string; reason: string }>>
 }
 
 /** 名字后头的推荐胶囊只表示推荐，不代表会员资格或使用权限。 */
@@ -47,9 +50,9 @@ const PARAM_DISPLAY: Record<ParamKey, ParamDisplay> = {
 
 interface Opt { k: string; label: string; on: boolean; glyph?: ReactNode; pick: () => void }
 /** 一格参数 = 一枚图标 + 此刻的取值，点开在它正上方落一张小抽屉。锁定格保留并说明原因。 */
-function Field({ id, open, setOpen, name, icon, value, opts, reason, say, flash, disabled }: {
+function Field({ id, open, setOpen, name, icon, value, opts, reason, note, say, flash, disabled }: {
   id: ParamKey; open: string | null; setOpen: (v: string | null) => void
-  name: string; icon: ReactNode; value: string; opts: Opt[]; reason: string
+  name: string; icon: ReactNode; value: string; opts: Opt[]; reason: string; note?: string
   say: ReturnType<typeof useTip>['tip']; flash: boolean; disabled: boolean
 }) {
   const at = useRef<HTMLButtonElement>(null)
@@ -60,7 +63,7 @@ function Field({ id, open, setOpen, name, icon, value, opts, reason, say, flash,
       {...say(disabled ? undefined : reason)} aria-label={`${name}：${value}${reason ? `（${reason}）` : ''}`}
       aria-expanded={reason ? undefined : on} aria-disabled={off || undefined}
       onClick={() => { if (!off) setOpen(on ? null : id) }}>
-      <i className={styles.fieldIc}>{icon}</i><span>{value}</span>
+      <i className={styles.fieldIc}>{icon}</i><span>{value}</span>{note && <small className={styles.fieldNote}>{note}</small>}
     </button>
     {on && <Overlay anchor={at} label={name} className={styles.drop} onClose={() => setOpen(null)}>
       {opts.map((o) => <button type="button" key={o.k} className={o.on ? styles.on : ''} aria-pressed={o.on}
@@ -72,7 +75,7 @@ function Field({ id, open, setOpen, name, icon, value, opts, reason, say, flash,
   </>
 }
 
-export default function GenSettingsBar({ model, params, onModelChange, onParamsChange, flash = [], disabled = false }: Props) {
+export default function GenSettingsBar({ model, params, onModelChange, onParamsChange, flash = [], disabled = false, paramLocks, ratioOptions }: Props) {
   const modelButton = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<string | null>(null)
   const { tip, node: tipNode } = useTip()
@@ -87,12 +90,15 @@ export default function GenSettingsBar({ model, params, onModelChange, onParamsC
       <ModelRing model={model} d={20} /><span className={styles.mdlName}>{cap.label}</span><RecommendationPill recommended={cap.recommended} />
       <IcChev size={12} className={styles.mdlChev} />
     </button>
-    {PARAM_ORDER.filter((k) => cap.options[k]).map((k) => {
+    {PARAM_ORDER.filter((k) => cap.options[k] || paramLocks?.[k] || (k === 'ratio' && ratioOptions)).map((k) => {
       const display = PARAM_DISPLAY[k]
+      const lock = paramLocks?.[k]
+      const value = lock?.value ?? params[k]
+      const options = k === 'ratio' && ratioOptions ? ratioOptions : cap.options[k] ?? []
       return <Field {...field} key={`${model}-${k}`} id={k} name={display.name}
-        value={display.format(params[k])} icon={display.icon(params[k])}
-        reason={lockedReason(model, k)} flash={flash.includes(k)}
-        opts={cap.options[k]!.map((v) => ({
+        value={display.format(value)} icon={display.icon(value)}
+        note={lock?.note} reason={lock?.reason ?? (k === 'ratio' && ratioOptions ? '' : lockedReason(model, k))} flash={flash.includes(k)}
+        opts={options.map((v) => ({
           k: String(v), label: display.format(v), on: v === params[k], glyph: display.optionIcon?.(v),
           pick: () => onParamsChange({ ...params, [k]: k === 'count' ? Number(v) : String(v) }),
         }))} />
