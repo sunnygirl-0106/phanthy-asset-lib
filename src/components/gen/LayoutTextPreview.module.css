@@ -1,14 +1,13 @@
 .preview { margin: 8px; padding: 10px; min-width: 0; flex: none; border-radius: 8px;
-  background: rgba(var(--violet-rgb), .07); border: 1px dashed rgba(var(--violet-rgb), .38); }
+  background: rgba(255,255,255,.02); border: 1px solid rgba(255,255,255,.06); }
 .head { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .open .head { flex-wrap: wrap; }
-.tag { flex: none; padding: 3px 6px; border-radius: 5px; font-size: 11px; font-weight: 500;
-  background: rgba(var(--violet-rgb), .18); color: #c4b5fd; }
-.hint { font-size: 11px; color: rgba(255,255,255,.38); }
+.tag { flex: none; font-size: 11px; font-weight: 500; color: rgba(255,255,255,.5); }
 .head button { flex: none; margin-left: auto; border: 0; padding: 2px 0; background: transparent;
-  color: #c4b5fd; font: inherit; font-size: 11px; cursor: pointer; }
+  color: rgba(255,255,255,.4); font: inherit; font-size: 11px; cursor: pointer; }
+.head button:hover { color: rgba(255,255,255,.7); }
 .head button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.text, .summary { font-size: 12px; line-height: 1.75; color: rgba(255,255,255,.55); }
+.text, .summary { font-size: 12px; line-height: 1.75; color: rgba(255,255,255,.48); }
 .text { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .summary { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .custom { margin: 8px; padding: 9px 10px; flex: none; border-radius: 8px; background: rgba(255,255,255,.03);

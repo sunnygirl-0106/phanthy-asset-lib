@@ -16,8 +16,7 @@ export default function LayoutTextPreview({ kind, layoutKey, defaultOpen }: Prop
   return <div className={`${styles.preview} ${open ? styles.open : styles.collapsed}`}>
     <div className={styles.head}>
       <span className={styles.tag}>版式文字 · {layout.label}</span>
-      {open ? <span className={styles.hint}>出图时自动追加，不存进提示词</span>
-        : <span className={styles.summary}>{text}</span>}
+      {!open && <span className={styles.summary}>{text}</span>}
       <button type="button" aria-expanded={open} aria-controls={textId} onClick={() => setOpen(v => !v)}>
         {open ? '收起 ⌃' : '展开 ⌄'}
       </button>
