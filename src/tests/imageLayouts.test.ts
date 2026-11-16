@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { composePrompt, layoutText, defaultBatchLayouts, defaultLayoutKey, effectiveLayout, effectiveRatio, IMAGE_LAYOUTS, IMAGE_RATIOS, isLayoutOverridden, validImageRatio, layoutKindOf, layoutOption, type LayoutKind } from '../data/imageLayouts'
+import { composePrompt, layoutText, layoutTextId, defaultBatchLayouts, defaultLayoutKey, effectiveLayout, effectiveRatio, IMAGE_LAYOUTS, IMAGE_RATIOS, isLayoutOverridden, validImageRatio, layoutKindOf, layoutOption, type LayoutKind } from '../data/imageLayouts'
 import type { Asset } from '../data/types'
 import layoutTextFixture from '../../doc/附件-1116-版式文字.json'
 
@@ -221,5 +221,76 @@ describe('单个生成保存版式', () => {
     store.getState().revertAssetFields('d_suke', original)
     expect(asset('d_suke').imageLayout).toBe('headshot')
     expect(asset('d_suke').candidates?.slice(-1)[0]?.prompt).toBe(original.prompt)
+  })
+})
+
+
+describe('资产级版式文字编辑', () => {
+  it('完整提示词使用编辑值，清空不追加；自定义始终不追加', () => {
+    expect(composePrompt('  主提示词  \n', 'character', 'headshot', '白色背景。')).toBe('  主提示词\n\n白色背景。')
+    expect(composePrompt('  主提示词  \n', 'character', 'headshot', '')).toBe('  主提示词  \n')
+    expect(composePrompt('主提示词  ', 'character', 'headshot', ' \n\t')).toBe('主提示词  ')
+    expect(composePrompt('主提示词', 'character', 'custom', '忽略这段')).toBe('主提示词')
+    expect(composePrompt('主提示词', 'character', 'missing', '忽略这段')).toBe('主提示词')
+  })
+
+  it('保存当前资产各版式的修改，空字符串不回退，不影响其他资产和公共模板', () => {
+    const original = asset('d_suke').prompt
+    const preset = layoutText('character', 'headshot')
+    const other = asset('d_ajie')
+    store.getState().setImageLayout('d_suke', 'headshot', undefined, '白色背景。')
+    store.getState().setImageLayout('d_suke', 'three_view', undefined, '')
+    store.getState().setImageLayout('d_suke', 'custom', '21:9', '不应保存')
+    expect(asset('d_suke').imageLayoutTexts).toEqual({ 'character:headshot': '白色背景。', 'character:three_view': '' })
+    store.getState().setImageLayout('d_suke', 'headshot')
+    expect(asset('d_suke').imageLayoutTexts?.['character:headshot']).toBe('白色背景。')
+    expect(asset('d_suke').prompt).toBe(original)
+    expect(asset('d_ajie')).toBe(other)
+    expect(layoutText('character', 'headshot')).toBe(preset)
+    store.getState().setImageLayout('d_suke', 'headshot', undefined, preset)
+    expect(asset('d_suke').imageLayoutTexts).toEqual({ 'character:three_view': '' })
+  })
+
+  it('角色与造型即使同名版式也分别保存；无权限和未知版式不会写入文字', () => {
+    expect(layoutTextId('character', 'three_view')).not.toBe(layoutTextId('look', 'three_view'))
+    store.getState().setImageLayout('d_ajie_suit', 'three_view', undefined, '保留西装。')
+    expect(asset('d_ajie_suit').imageLayoutTexts).toEqual({ 'look:three_view': '保留西装。' })
+    expect(store.getState().setImageLayout('a_cyber_police', 'headshot', undefined, '无权修改').ok).toBe(false)
+    expect(asset('a_cyber_police').imageLayoutTexts).toBeUndefined()
+    store.getState().setImageLayout('d_suke', 'missing', undefined, '未知版式')
+    expect(asset('d_suke').imageLayoutTexts).toBeUndefined()
+  })
+
+  it('单个生成保存完整提示词快照，资产提示词仍不混入版式文字', () => {
+    const prompt = asset('d_suke').prompt!
+    const text = '改为白色背景。'
+    store.getState().setImageLayout('d_suke', 'headshot', undefined, text)
+    const full = composePrompt(prompt, 'character', 'headshot', text)
+    store.getState().appendCandidates('d_suke', ['/generated.png'], full)
+    expect(asset('d_suke').candidates?.slice(-1)[0]).toMatchObject({ prompt, generationPrompt: full })
+    expect(asset('d_suke').prompt).toBe(prompt)
+  })
+
+  it('批量仅保存实际生成行的文字，分波生成使用点击生成时的完整提示词', () => {
+    vi.useFakeTimers()
+    const prompt = asset('d_ajie').prompt!
+    const lookPrompt = asset('d_ajie_suit').prompt!
+    store.getState().batchGenerate(['d_ajie', 'd_ajie_suit', 'a_cyber_police'], '/placeholder.png', 1, {
+      d_ajie: { layout: 'headshot', text: '' },
+      d_ajie_suit: { layout: 'three_view', text: '只保留正面和背面。' },
+      d_suke: { layout: 'headshot', text: '未勾选，不保存' },
+      a_cyber_police: { layout: 'headshot', text: '无权限，不保存' },
+    })
+    store.getState().setPrompt('d_ajie_suit', '生成中改了主提示词')
+    vi.runAllTimers()
+    expect(asset('d_ajie').imageLayoutTexts).toEqual({ 'character:headshot': '' })
+    expect(asset('d_ajie').candidates?.[0].generationPrompt).toBe(prompt)
+    expect(asset('d_ajie_suit').imageLayoutTexts).toEqual({ 'look:three_view': '只保留正面和背面。' })
+    expect(asset('d_ajie_suit').candidates?.[0].generationPrompt).toBe(lookPrompt.trimEnd() + '\n\n只保留正面和背面。')
+    expect(asset('d_suke').imageLayoutTexts).toBeUndefined()
+    expect(asset('a_cyber_police').imageLayoutTexts).toBeUndefined()
+    store.getState().batchGenerate(['d_ajie_suit'], '/placeholder.png')
+    vi.runAllTimers()
+    expect(asset('d_ajie_suit').candidates?.[0].generationPrompt).toBe('生成中改了主提示词\n\n只保留正面和背面。')
   })
 })

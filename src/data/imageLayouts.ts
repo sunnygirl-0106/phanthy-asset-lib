@@ -78,10 +78,13 @@ export function isLayoutOverridden(kind: LayoutKind, rowKey?: string, batchKey?:
 }
 
 /** 版式文字只用于预览和组装生成请求，不写入资产提示词。 */
-export function layoutText(kind: LayoutKind, key: string): string {
-  return layoutOption(kind, key)?.text ?? ''
+export const layoutTextId = (kind: LayoutKind, key: string) => `${kind}:${key}`
+export function layoutText(kind: LayoutKind, key: string, editedText?: string): string {
+  const option = layoutOption(kind, key)
+  if (!option || key === 'custom') return ''
+  return editedText ?? option.text
 }
-export function composePrompt(prompt: string, kind: LayoutKind, key: string): string {
-  const text = layoutText(kind, key)
-  return text ? prompt.trimEnd() + '\n\n' + text : prompt
+export function composePrompt(prompt: string, kind: LayoutKind, key: string, editedText?: string): string {
+  const text = layoutText(kind, key, editedText)
+  return text.trim() ? prompt.trimEnd() + '\n\n' + text : prompt
 }

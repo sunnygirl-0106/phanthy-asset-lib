@@ -20,7 +20,7 @@ import { COST_PER_IMAGE } from '../data/pricing'
 import { assetUrl } from '../utils/assets'
 import { LayoutChip } from './gen/LayoutPicker'
 import LayoutTextPreview from './gen/LayoutTextPreview'
-import { defaultBatchLayouts, effectiveLayout, IMAGE_RATIOS, isLayoutOverridden, layoutKindOf, layoutOption, validImageRatio, type LayoutKind } from '../data/imageLayouts'
+import { defaultBatchLayouts, effectiveLayout, IMAGE_RATIOS, isLayoutOverridden, layoutKindOf, layoutOption, layoutText, layoutTextId, validImageRatio, type LayoutKind } from '../data/imageLayouts'
 import styles from './BatchGenerateModal.module.css'
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -75,6 +75,12 @@ export function BatchGenerateModal({
     }
     return saved
   })
+
+  // 文字草稿按资产和版式保留，切换类目/本批默认后再切回也不丢。
+  const [layoutTextDrafts, setLayoutTextDrafts] = useState<Record<string, Record<string, string>>>(() =>
+    Object.fromEntries(assets.map(a => [a.id, a.imageLayoutTexts ?? {}])))
+  const textOf = (a: Asset, kind: LayoutKind, key: string) =>
+    layoutText(kind, key, layoutTextDrafts[a.id]?.[layoutTextId(kind, key)])
 
   const [batchRatio, setBatchRatio] = useState('')
   const [rowRatios, setRowRatios] = useState<Record<string, string | undefined>>(() => {
@@ -182,12 +188,12 @@ export function BatchGenerateModal({
       if (draft !== undefined && draft !== (a.prompt ?? '')) setPrompt(a.id, draft)
     }
     const ids = picked.map((a) => a.id)
-    const layouts: Record<string, { layout: string; ratio?: string }> = {}
+    const layouts: Record<string, { layout: string; ratio?: string; text?: string }> = {}
     for (const a of picked) {
       const kind = layoutKindOf(a, world)
       if (kind) {
         const layout = effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key
-        layouts[a.id] = { layout, ratio: layout === 'custom' ? rowRatios[a.id] : undefined }
+        layouts[a.id] = { layout, ratio: layout === 'custom' ? rowRatios[a.id] : undefined, text: textOf(a, kind, layout) }
       }
     }
     const r = batchGenerate(ids, PLACEHOLDER, count, layouts)
@@ -255,6 +261,7 @@ export function BatchGenerateModal({
   function renderRow(a: Asset, isRegen = false) {
     const on = selSet.has(a.id)
     const kind = layoutKindOf(a, world)
+    const layout = kind ? effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]) : null
     return (
       <div key={a.id} className={`${styles.row} ${isRegen ? styles.rowRegen : ''}`}>
         <div className={styles.rowHeader}>
@@ -278,7 +285,10 @@ export function BatchGenerateModal({
               onChange={(e) => setDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
               placeholder="描述你想要的画面…"
             />
-            {kind && <LayoutTextPreview kind={kind} layoutKey={effectiveLayout(kind, rowLayouts[a.id], batchLayouts[kind]).key} defaultOpen={false} />}
+            {kind && layout && <LayoutTextPreview kind={kind} layoutKey={layout.key} defaultOpen={false}
+              value={textOf(a, kind, layout.key)} onChange={text => setLayoutTextDrafts(prev => ({
+                ...prev, [a.id]: { ...prev[a.id], [layoutTextId(kind, layout.key)]: text },
+              }))} />}
           </div>
         </div>
         {renderRefs(a)}

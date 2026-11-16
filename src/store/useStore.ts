@@ -21,7 +21,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { World, User, Asset, AssetRef, AssetSnapshot, AssetStatus, Canvas, Category, FlatImagePayload, Notification, NotificationKind, Voice } from '../data/types'
 import { createSeedWorld, IDS, PROMPT_BY_CATEGORY } from '../data/seed'
-import { validImageRatio } from '../data/imageLayouts'
+import { composePrompt, effectiveLayout, layoutKindOf, layoutOption, layoutText, layoutTextId, validImageRatio } from '../data/imageLayouts'
 import { DEMO_ASSETS, DEMO_IDS, DEMO_LOOK_IDS } from '../data/demoProject'
 import {
   directReuse,
@@ -182,11 +182,11 @@ interface StoreState {
    * 资产从"没有图"变成"有图"时，本批第一张自动成为定稿——生成 / 上传 / 批量一视同仁；
    * 资产原本已有定稿 → 定稿不动，只是候选池多了几张。
    */
-  appendCandidates: (assetId: string, urls: string[]) => ActionResult
+  appendCandidates: (assetId: string, urls: string[], generationPrompt?: string) => ActionResult
   /** 编辑提示词（左栏 textarea 失焦 / 生成时提交）。只改这一份的 prompt。 */
   setPrompt: (assetId: string, prompt: string) => ActionResult
-  /** 单个生成时记住版式；只有自定义保存有效比例。 */
-  setImageLayout: (assetId: string, layout: string, ratio?: string) => ActionResult
+  /** 单个生成时记住版式及该版式的文字修改；只有自定义保存有效比例。 */
+  setImageLayout: (assetId: string, layout: string, ratio?: string, text?: string) => ActionResult
   /**
    * 【0813】开关「当前定稿作为参考图」第一槽，并持久化到资产（selfRefOff）。
    * on=false 时存 selfRefOff:true（不以定稿为底）；on=true 清掉字段回到默认开启。
@@ -233,7 +233,7 @@ interface StoreState {
    * 未提供条目则保留上次选择。
    * 返回即时结果；各波的 generating / done 跃迁随定时器异步发生。
    */
-  batchGenerate: (assetIds: string[], placeholderUrl: string, countPerAsset?: number, layouts?: Record<string, { layout: string; ratio?: string }>) => ActionResult
+  batchGenerate: (assetIds: string[], placeholderUrl: string, countPerAsset?: number, layouts?: Record<string, { layout: string; ratio?: string; text?: string }>) => ActionResult
   /**
    * 在项目资产库手动新建一份空壳资产（0808）。
    * 产出形态与剧本分析产出的空壳完全一致：status='empty'、无图、无提示词，
@@ -278,6 +278,19 @@ interface StoreState {
   setVoice: (assetId: string, voice: Voice) => void
   /** 清除音色：把某个角色的音色置空（回到"未设置"态）。 */
   clearVoice: (assetId: string) => void
+}
+
+/** 单个与批量共用保存规则；只保存本次实际生成版式的修改，空字符串也要保留。 */
+function imageLayoutSettings(asset: Asset, world: World, layout: string, ratio?: string, text?: string) {
+  const kind = layoutKindOf(asset, world)
+  let texts = asset.imageLayoutTexts
+  if (kind && layout !== 'custom' && layoutOption(kind, layout) && text !== undefined) {
+    texts = { ...texts }
+    const id = layoutTextId(kind, layout)
+    if (text === layoutText(kind, layout)) delete texts[id]
+    else texts[id] = text
+  }
+  return { imageLayout: layout, imageRatio: layout === 'custom' ? validImageRatio(ratio) : undefined, imageLayoutTexts: texts }
 }
 
 export const useStore = create<StoreState>()(
@@ -859,14 +872,14 @@ export const useStore = create<StoreState>()(
         }
       },
 
-      appendCandidates: (assetId, urls) => {
+      appendCandidates: (assetId, urls, generationPrompt) => {
         const { world, currentUserId } = get()
         const user = findUser(world, currentUserId)
         const asset = findAsset(world, assetId)
         if (!user || !asset) return fail('数据不存在')
         if (!canRegenerate(user, asset)) return fail('你没有权限往这份资产生成图片')
         if (urls.length === 0) return fail('没有可生成的图片')
-        const added = urls.map((u) => makeCandidate(u, asset.prompt))
+        const added = urls.map((u) => ({ ...makeCandidate(u, asset.prompt), ...(generationPrompt !== undefined ? { generationPrompt } : {}) }))
         // 0810：任何时候资产从"没有图"变成"有图"，本批第一张自动成为定稿。
         // 生成 / 上传 / 批量，一视同仁——不再区分张数、不再区分是不是用户主动放进来的。
         const autoFinal = !asset.cover
@@ -888,7 +901,7 @@ export const useStore = create<StoreState>()(
         return ok(autoFinal ? `已生成 ${added.length} 张，第一张已设为定稿` : `已生成 ${added.length} 张`)
       },
 
-      setImageLayout: (assetId, layout, ratio) => {
+      setImageLayout: (assetId, layout, ratio, text) => {
         const { world, currentUserId } = get()
         const user = findUser(world, currentUserId)
         const asset = findAsset(world, assetId)
@@ -898,7 +911,7 @@ export const useStore = create<StoreState>()(
           world: {
             ...s.world,
             assets: s.world.assets.map((a) => a.id === assetId
-              ? { ...a, imageLayout: layout, imageRatio: layout === 'custom' ? validImageRatio(ratio) : undefined }
+              ? { ...a, ...imageLayoutSettings(a, s.world, layout, ratio, text) }
               : a),
           },
         }))
@@ -1070,6 +1083,15 @@ export const useStore = create<StoreState>()(
         )
         const skipped = assetIds.filter((id) => !targets.some((t) => t.id === id)).length
         if (targets.length === 0) return fail('没有可生成的资产')
+        // 在请求时冻结完整提示词，后续分波生成不会受编辑影响。
+        const generationPrompts = new Map(targets.map(a => {
+          const kind = layoutKindOf(a, world)
+          if (!kind) return [a.id, a.prompt ?? '']
+          const choice = layouts?.[a.id]
+          const layout = effectiveLayout(kind, choice?.layout ?? a.imageLayout)
+          const text = choice?.text ?? a.imageLayoutTexts?.[layoutTextId(kind, layout.key)]
+          return [a.id, composePrompt(a.prompt ?? '', kind, layout.key, text)]
+        }))
 
         // ① 拓扑排序：只看本批次内的资产级依赖，算出每份的依赖深度（波号）。
         const inBatch = new Set(targets.map((a) => a.id))
@@ -1107,7 +1129,7 @@ export const useStore = create<StoreState>()(
             world: {
               ...s.world,
               assets: s.world.assets.map((a) =>
-                ids.has(a.id) ? { ...a, ...(layouts?.[a.id] !== undefined ? { imageLayout: layouts[a.id].layout, imageRatio: layouts[a.id].layout === 'custom' ? validImageRatio(layouts[a.id].ratio) : undefined } : {}), status: 'generating' as AssetStatus } : a,
+                ids.has(a.id) ? { ...a, ...(layouts?.[a.id] !== undefined ? imageLayoutSettings(a, s.world, layouts[a.id].layout, layouts[a.id].ratio, layouts[a.id].text) : {}), status: 'generating' as AssetStatus } : a,
               ),
             },
           }))
@@ -1122,7 +1144,7 @@ export const useStore = create<StoreState>()(
                   const look = typeof a.fields?.lookUrl === 'string' ? a.fields.lookUrl : undefined
                   const src = (usable ?? look ?? placeholderUrl).split('?')[0]
                   const cands = Array.from({ length: countPerAsset }, () =>
-                    makeCandidate(`${src}?g=${++seq}`, a.prompt),
+                    ({ ...makeCandidate(`${src}?g=${++seq}`, a.prompt), generationPrompt: generationPrompts.get(a.id) }),
                   )
                   // 【0814 · 覆盖口径】批量的「重新生成」= 用新图整批替换原图：
                   // 候选池与定稿都换成本批结果，原图不保留（PRD #10；弹窗已明写「新图覆盖原图」）。

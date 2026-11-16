@@ -57,7 +57,8 @@ export type VoiceType = 'preset' | 'cloned'
 export interface Candidate {
   id: string
   url: string
-  prompt?: string      // 产出这张图时用的提示词（本 demo 可空）
+  prompt?: string      // 产出这张图时用的资产提示词（本 demo 可空）
+  generationPrompt?: string // 本次生成的完整提示词快照，包含实际使用的版式文字
   createdAt: number
 }
 
@@ -277,6 +278,9 @@ export interface Asset {
 
   /** 上次生成时该行在自定义版式下单独选择的比例；不保存底栏统一比例。 */
   imageRatio?: string
+
+  /** 每个版式的资产级文字修改，key 为「类别:版式」；空字符串表示不追加。 */
+  imageLayoutTexts?: Record<string, string>
 
   /**
    * 定稿图（0803，原 cover 语义升级）：这份资产对外就长这样——

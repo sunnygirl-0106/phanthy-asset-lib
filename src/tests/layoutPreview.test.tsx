@@ -6,22 +6,33 @@ import { DEFAULT_IMAGE_PARAMS } from '../data/imageModels'
 import { IMAGE_RATIOS, layoutText } from '../data/imageLayouts'
 
 describe('版式预览与底栏参数', () => {
-  it('单个默认展开，批量默认收起，全文是只读文本', () => {
+  it('单个默认展开，批量默认收起，文字可编辑且没有修改标记或恢复入口', () => {
     for (const open of [true, false]) {
-      const html = renderToStaticMarkup(<LayoutTextPreview kind="character" layoutKey="headshot" defaultOpen={open} />)
+      const html = renderToStaticMarkup(<LayoutTextPreview kind="character" layoutKey="headshot" defaultOpen={open} value={layoutText('character', 'headshot')} onChange={() => {}} />)
       expect(html).toContain(layoutText('character', 'headshot'))
       expect(html).toContain(`aria-expanded="${open}"`)
       expect(html.includes('hidden=""')).toBe(!open)
-      expect(html).not.toContain('<textarea')
+      expect(html).toContain('<textarea')
+      expect(html).not.toContain('readonly')
+      expect(html).not.toContain('已修改')
+      expect(html).not.toContain('恢复默认')
       expect(html).not.toContain('contenteditable')
     }
   })
 
+  it('展示传入的编辑值，清空后不会回填预置文字', () => {
+    for (const value of ['只保留正面，改成白色背景。', '']) {
+      const html = renderToStaticMarkup(<LayoutTextPreview kind="character" layoutKey="headshot" defaultOpen={true} value={value} onChange={() => {}} />)
+      expect(html).toContain(`>${value}</textarea>`)
+      expect(html).not.toContain(layoutText('character', 'headshot'))
+    }
+  })
+
   it('自定义只显示提示，未知版式不显示内容', () => {
-    const html = renderToStaticMarkup(<LayoutTextPreview kind="scene" layoutKey="custom" defaultOpen={true} />)
+    const html = renderToStaticMarkup(<LayoutTextPreview kind="scene" layoutKey="custom" defaultOpen={true} value="" onChange={() => {}} />)
     expect(html).toContain('自定义：不追加版式文字，按上面的提示词原样出图')
     expect(html).not.toContain('<button')
-    expect(renderToStaticMarkup(<LayoutTextPreview kind="scene" layoutKey="missing" defaultOpen={true} />)).toBe('')
+    expect(renderToStaticMarkup(<LayoutTextPreview kind="scene" layoutKey="missing" defaultOpen={true} value="" onChange={() => {}} />)).toBe('')
   })
 
   it('没有版式设置时保留模型行为；锁定值与说明覆盖当前参数', () => {

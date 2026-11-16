@@ -23,7 +23,7 @@ import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_PARAMS, IMAGE_MODELS, fitParams, swi
 import GenSettingsBar from './gen/GenSettingsBar'
 import { LayoutChip } from './gen/LayoutPicker'
 import LayoutTextPreview from './gen/LayoutTextPreview'
-import { IMAGE_LAYOUTS, IMAGE_RATIOS, effectiveLayout, effectiveRatio, layoutKindOf, validImageRatio } from '../data/imageLayouts'
+import { IMAGE_LAYOUTS, IMAGE_RATIOS, composePrompt, effectiveLayout, effectiveRatio, layoutKindOf, layoutText, layoutTextId, validImageRatio } from '../data/imageLayouts'
 import { IcGem } from './gen/icons'
 import { PRESET_VOICES } from '../data/presetVoices'
 import { CanvasAssetPanel, type PickedRef } from './canvas/CanvasAssetPanel'
@@ -373,6 +373,7 @@ export function AssetDetail({
   const [genModel, setGenModel] = useState<ImageModelId>(DEFAULT_IMAGE_MODEL)
   const layoutKind = asset ? layoutKindOf(asset, world) : null
   const [layoutSelection, setLayoutSelection] = useState(() => ({ assetId, kind: layoutKind, key: asset?.imageLayout }))
+  const [layoutTextDrafts, setLayoutTextDrafts] = useState<Record<string, string>>(() => asset?.imageLayoutTexts ?? {})
   // ratio 只存一份自定义比例；预置版式的生效比例在渲染时派生，不覆盖自定义值。
   const initialRatio = layoutKind
     ? (asset?.imageLayout === 'custom' ? validImageRatio(asset.imageRatio) : undefined) ?? IMAGE_LAYOUTS[layoutKind][0].ratio!
@@ -381,10 +382,16 @@ export function AssetDetail({
     ...fitParams(DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_PARAMS).params, ratio: initialRatio,
   }))
   if (layoutSelection.assetId !== assetId || layoutSelection.kind !== layoutKind) {
+    if (layoutSelection.assetId !== assetId) setLayoutTextDrafts(asset?.imageLayoutTexts ?? {})
     setLayoutSelection({ assetId, kind: layoutKind, key: asset?.imageLayout })
     setGenParamDraft(p => ({ ...p, ratio: initialRatio }))
   }
   const currentLayout = layoutKind ? effectiveLayout(layoutKind, layoutSelection.key) : null
+  const currentLayoutText = layoutKind && currentLayout
+    ? layoutText(layoutKind, currentLayout.key, layoutTextDrafts[layoutTextId(layoutKind, currentLayout.key)]) : ''
+  const changeLayoutText = (text: string) => {
+    if (layoutKind && currentLayout) setLayoutTextDrafts(prev => ({ ...prev, [layoutTextId(layoutKind, currentLayout.key)]: text }))
+  }
   const genParams = layoutKind && currentLayout
     ? { ...genParamDraft, ratio: effectiveRatio(layoutKind, currentLayout, genParamDraft.ratio) }
     : genParamDraft
@@ -705,13 +712,15 @@ export function AssetDetail({
     // 其余字段（名称 / 定稿 / 参考图 / 音色）本来就即时写了 store，只是会被退出回滚，
     // 所以这里把基线整份重置成"当前状态"，等于把它们一并接受下来。
     if (promptDraft !== (asset!.prompt ?? '')) setPrompt(asset!.id, promptDraft)
-    if (currentLayout) setImageLayout(asset!.id, currentLayout.key, genParams.ratio)
+    if (currentLayout) setImageLayout(asset!.id, currentLayout.key, genParams.ratio, currentLayoutText)
     commitBaseline()
     setGenerating(genParams.count)
     const src = genSourceOf(asset!, usableRefUrls(world, asset!)[0])
+    const generationPrompt = layoutKind && currentLayout
+      ? composePrompt(promptDraft, layoutKind, currentLayout.key, currentLayoutText) : promptDraft
     const urls = Array.from({ length: genParams.count }, (_, i) => `${src}?g=${Date.now()}${i}`)
     window.setTimeout(() => {
-      const r = appendCandidates(asset!.id, urls)
+      const r = appendCandidates(asset!.id, urls, generationPrompt)
       setGenerating(null)
       setResult(r.ok ? { ok: true, message: `${r.message} · 消耗 ${cost} 星钻` } : r)
       // 生成完自动预览本批第一张——否则用户点了生成，中栏还停在旧定稿上，像什么都没发生。
@@ -1685,7 +1694,8 @@ export function AssetDetail({
                     />
                     <button className={styles.expandCorner} onClick={() => setPromptExpand(true)} title="展开编辑">⤢</button>
                   </div>
-                  {layoutKind && currentLayout && <LayoutTextPreview key={assetId} kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true} />}
+                  {layoutKind && currentLayout && <LayoutTextPreview key={assetId} kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true}
+                    value={currentLayoutText} onChange={changeLayoutText} disabled={generating !== null} />}
                 </div>
               </div>
 
@@ -2059,7 +2069,8 @@ export function AssetDetail({
                   placeholder="描述你想要的画面…"
                   autoFocus
                 />
-                {layoutKind && currentLayout && <LayoutTextPreview kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true} />}
+                {layoutKind && currentLayout && <LayoutTextPreview kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true}
+                  value={currentLayoutText} onChange={changeLayoutText} disabled={generating !== null} />}
               </div>
               <div className={styles.promptExpandFoot}>
                 <button className={styles.btnGhost} onClick={() => setPromptExpand(false)}>收起</button>
