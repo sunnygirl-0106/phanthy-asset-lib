@@ -1694,7 +1694,7 @@ export function AssetDetail({
                     />
                     <button className={styles.expandCorner} onClick={() => setPromptExpand(true)} title="展开编辑">⤢</button>
                   </div>
-                  {layoutKind && currentLayout && <LayoutTextPreview key={assetId} kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true}
+                  {layoutKind && currentLayout && <LayoutTextPreview key={assetId} kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={false}
                     value={currentLayoutText} onChange={changeLayoutText} disabled={generating !== null} />}
                 </div>
               </div>
@@ -2069,7 +2069,7 @@ export function AssetDetail({
                   placeholder="描述你想要的画面…"
                   autoFocus
                 />
-                {layoutKind && currentLayout && <LayoutTextPreview kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={true}
+                {layoutKind && currentLayout && <LayoutTextPreview kind={layoutKind} layoutKey={currentLayout.key} defaultOpen={false}
                   value={currentLayoutText} onChange={changeLayoutText} disabled={generating !== null} />}
               </div>
               <div className={styles.promptExpandFoot}>

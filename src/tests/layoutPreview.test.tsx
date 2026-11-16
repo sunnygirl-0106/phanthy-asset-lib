@@ -6,7 +6,7 @@ import { DEFAULT_IMAGE_PARAMS } from '../data/imageModels'
 import { IMAGE_RATIOS, layoutText } from '../data/imageLayouts'
 
 describe('版式预览与底栏参数', () => {
-  it('单个默认展开，批量默认收起，文字可编辑且没有修改标记或恢复入口', () => {
+  it('支持展开和收起，文字可编辑且没有修改标记或恢复入口', () => {
     for (const open of [true, false]) {
       const html = renderToStaticMarkup(<LayoutTextPreview kind="character" layoutKey="headshot" defaultOpen={open} value={layoutText('character', 'headshot')} onChange={() => {}} />)
       expect(html).toContain(layoutText('character', 'headshot'))
