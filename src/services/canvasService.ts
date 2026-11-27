@@ -98,17 +98,19 @@ export function scopesForNode(node: CanvasNode): Scope[] {
   const all: Scope[] = ['project', 'team', 'plaza']
   // 已经是本项目资产的节点，不给"再存一次项目库"。
   const noProject = node.source?.scope === 'project'
-  // 视频 / 文本 / 音频都只能待在项目库：
-  //   · 视频 / 文本是「其他」型留存物，跟着项目走；
-  //   · 音频（0811）——团队库 / 广场的音频形态尚未定义，这一期只落项目库。
-  if (node.media === 'video' || node.media === 'text' || node.media === 'audio') return ['project']
+  // 视频 / 文本是「其他」型留存物，跟着项目走，只能待在项目库。
+  if (node.media === 'video' || node.media === 'text') return ['project']
+  // 音频（1127）：项目库 + 团队库；广场暂不收音频（界面整层置灰）。
+  if (node.media === 'audio') return noProject ? ['team'] : ['project', 'team']
   return noProject ? all.filter((s) => s !== 'project') : all
 }
 
 /** 某个媒介在某一层可选的去处（0810）。团队库 / 广场没有「其他」、没有「角色音色」。 */
-export function destinationsForScope(media: Media, scope: Scope): Destination[] {
+export function destinationsForScope(media: Media, scope: Scope, isOwner = false): Destination[] {
   const base = destinationsForMedia(media)
   if (scope === 'project') return base
+  // 1127：音频进团队库，不进广场；团队角色的声音只有主账号能设（1127c）。
+  if (media === 'audio') return scope === 'team' ? (isOwner ? ['audio', 'voice'] : ['audio']) : []
   return base.filter((d) => d !== 'other' && d !== 'voice')
 }
 

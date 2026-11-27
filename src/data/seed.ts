@@ -21,7 +21,7 @@
 
 import type { World, User, Team, Project, Canvas, Asset, Candidate, Category, Scope } from './types'
 import { PRESET_VOICES } from './presetVoices'
-import { assetUrl } from '../utils/assets'
+import { assetUrl, AUDIO_COVER } from '../utils/assets'
 
 /** 图片根目录：所有 cover 都以它开头。 */
 const IMG = assetUrl('assets')
@@ -87,8 +87,10 @@ export function cands(urls: string[]): Candidate[] {
 const AUDIO_SRC = [
   `${IMG}/voices/v04_yuanqi-shaonv_female.mp3`,
   `${IMG}/voices/v03_cixing-dashu_male.mp3`,
+  // 项目库音频单独用这两段：避免拖到画布再存团队库时，和团队库预置音源撞上被当成重复。
+  `${IMG}/voices/v01_qingse-shaonian_male.mp3`,
+  `${IMG}/voices/v02_qinglang-qingnian_male.mp3`,
 ]
-const AUDIO_COVER = `${IMG}/canvas/audio-placeholder.svg`
 function audioAsset(
   id: string, name: string, scope: Scope, scopeId: string | undefined, duration: string, srcIdx: number,
 ): Asset {
@@ -242,8 +244,8 @@ export function createSeedWorld(): World {
     audioAsset('a_bgm_rainalley', '雨巷回声', 'team', IDS.teamA, '2:58', 1),
     audioAsset('a_bgm_dawn', '晨曦微光', 'team', IDS.teamA, '3:40', 0),
     // 项目 · 都市日常 2
-    audioAsset('a_bgm_morning', '城市清晨', 'project', IDS.projDaily, '3:05', 1),
-    audioAsset('a_bgm_rainwindow', '窗外雨声', 'project', IDS.projDaily, '2:47', 0),
+    audioAsset('a_bgm_morning', '城市清晨', 'project', IDS.projDaily, '3:05', 2),
+    audioAsset('a_bgm_rainwindow', '窗外雨声', 'project', IDS.projDaily, '2:47', 3),
   ]
 
   return { users, teams, projects, canvases, assets }

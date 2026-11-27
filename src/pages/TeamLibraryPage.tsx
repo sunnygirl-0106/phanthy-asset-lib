@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Category } from '../data/types'
 import type { Asset } from '../data/types'
 import { useStore, useCurrentUser } from '../store/useStore'
-import { canSee, canHandleDepositRequests } from '../services/permission'
+import { canSee, canHandleDepositRequests, canDeleteLibraryAsset, isOwner } from '../services/permission'
 import { useHashRoute } from '../hooks/useHashRoute'
 import { AssetCard } from '../components/AssetCard'
 import { AssetDetail } from '../components/AssetDetail'
@@ -200,14 +200,15 @@ export function TeamLibraryPage() {
             试试切换左侧类目、清空搜索，或用右下角切换到别的账号。
           </div>
         ) : category === 'audio' ? (
-          // 音频为一等展示类目（R3）：条状行列表，仅支持改名 / 删除，不进详情、不参与批量。
+          // 音频为一等展示类目（R3）：条状行列表，不进详情、不参与批量。
+          // 1127：改名 / 删除只有主账号能用，子账号只读（只剩试听）。
           <AudioList
             items={paged}
             mode={{
               kind: 'library',
-              onRename: (a, name) => renameAsset(a.id, name),
+              onRename: isOwner(user) ? (a, name) => renameAsset(a.id, name) : undefined,
               // 删除先弹二次确认（PRD #31），不再点了就没。
-              onDelete: (a) => setConfirmDelete(a),
+              onDelete: isOwner(user) ? (a) => canDeleteLibraryAsset(user, a) && setConfirmDelete(a) : undefined,
             }}
           />
         ) : (

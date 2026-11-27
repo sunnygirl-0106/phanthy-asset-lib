@@ -7,3 +7,6 @@
 export function assetUrl(path: string): string {
   return `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`
 }
+
+/** 音频没有封面图时统一用的波形占位图（种子数据与存入团队库的音频共用）。 */
+export const AUDIO_COVER = assetUrl('assets/canvas/audio-placeholder.svg')

@@ -22,13 +22,17 @@ import {
   type Media,
   type SaveSpec,
 } from '../services/canvasService'
+import { AUDIO_COVER } from '../utils/assets'
 import { Modal } from './Modal'
+import { PlayGlyph, PauseGlyph } from './AudioList'
+import { useSharedAudio } from './useSharedAudio'
 import styles from './AssetSaveModal.module.css'
 
 /** 上传来源：画布节点 / 本地文件 / 库内单图。 */
 export type SaveSource =
   | { kind: 'canvasNode'; node: CanvasNode }
   | { kind: 'localFile'; url: string; media: Media; defaultName?: string }
+  | { kind: 'libraryAudio'; assetId: string; defaultName: string; audioUrl: string; duration?: string } // 项目库音频行 → 存入团队库
   | { kind: 'libraryImage'; assetId: string; url: string; category: Category; defaultName: string; prompt?: string; voice?: Voice }
 
 /** 上层要处理的三种意图。 */
@@ -97,17 +101,19 @@ export function AssetSaveModal({
 }: AssetSaveModalProps) {
   // ── 从来源派生出的不变量 ──
   const media: Media =
-    source.kind === 'canvasNode' ? source.node.media : source.kind === 'localFile' ? source.media : 'image'
-  const url = source.kind === 'canvasNode' ? source.node.cover ?? '' : source.url
-  const sourceAssetId = source.kind === 'libraryImage' ? source.assetId : undefined
+    source.kind === 'canvasNode' ? source.node.media : source.kind === 'localFile' ? source.media : source.kind === 'libraryAudio' ? 'audio' : 'image'
+  const url = source.kind === 'canvasNode' ? source.node.cover ?? '' : source.kind === 'libraryAudio' ? '' : source.url
+  const sourceAssetId = source.kind === 'libraryImage' || source.kind === 'libraryAudio' ? source.assetId : undefined
   const initName =
-    source.kind === 'canvasNode' ? source.node.name : source.kind === 'libraryImage' ? source.defaultName : source.defaultName ?? ''
+    source.kind === 'canvasNode' ? source.node.name : source.kind === 'libraryImage' || source.kind === 'libraryAudio' ? source.defaultName : source.defaultName ?? ''
 
   // ── 本地态 ──
   const [scope, setScope] = useState<Scope>(defaultScope ?? allowedScopes[0])
   // 分类段：全集货架恒展示（allDests），可选性看 enabledDests（逻辑真相）。
   const allDests = CAT_SHELF[media]
-  const enabledDests = destinationsForScope(media, scope)
+  const isOwnerUser = currentUser.role === 'owner'
+  // 项目库音频只存成「音频素材」，不走角色声音。
+  const enabledDests = destinationsForScope(media, scope, isOwnerUser).filter((d) => source.kind !== 'libraryAudio' || d !== 'voice')
   const isDestEnabled = (d: Destination) => enabledDests.includes(d)
   const soleDest: Destination | null = enabledDests.length === 1 ? enabledDests[0] : null
   const initDest: Destination | null =
@@ -116,10 +122,12 @@ export function AssetSaveModal({
   const [dest, setDest] = useState<Destination | null>(initDest)
   const [mode, setMode] = useState<'new' | 'link' | null>(initDest && supportsLink(initDest) && scope === 'project' ? 'new' : initDest ? 'new' : null)
   const [targetId, setTargetId] = useState<string | null>(null)
+  // 团队库换声音：目标角色已有声音时，提交前先确认（1127c）。
+  const [confirmingReplace, setConfirmingReplace] = useState(false)
 
   // ① 层选择段：库内单图送出（固定单层）不出；视频 / 文本只能落项目、层概念退化也不出；
   //    其余（图片 / 音频）恒展示三层货架，不可选的置灰（§5.6：allowedScopes 从"渲染哪几个"降级成"哪几个可点"）。
-  const showScopeSeg = source.kind !== 'libraryImage' && media !== 'video' && media !== 'text'
+  const showScopeSeg = source.kind !== 'libraryImage' && source.kind !== 'libraryAudio' && media !== 'video' && media !== 'text'
   const isScopeEnabled = (s: Scope) => allowedScopes.includes(s)
   // ④ 保存方式段：仅项目库 + 四个视觉类目出现（团队库 / 广场概念不适用，整段消失）。
   const showModeSeg = scope === 'project' && !!dest && supportsLink(dest)
@@ -130,13 +138,14 @@ export function AssetSaveModal({
       return media === 'video' ? '视频只能存进「其他」' : '文本只能存进「其他」'
     }
     if (d === 'other') return '「其他」只留在项目里'
-    if (d === 'voice') return '音色只在项目里设置'
+    if (d === 'voice' && source.kind === 'libraryAudio') return '项目库音频只能存成音频素材'
+    if (d === 'voice') return scope === 'project' ? '' : '团队角色的声音仅主账号可设置'
     return ''
   }
 
   /** 层置灰原因（§5.6）。 */
   function scopeDisabledReason(s: Scope): string {
-    if (media === 'audio' && s !== 'project') return '音频暂时只能存在项目里'
+    if (media === 'audio' && s === 'plaza') return '音频暂不进素材广场'
     if (s === 'project') return '这个素材已经在项目库里了'
     return ''
   }
@@ -146,13 +155,13 @@ export function AssetSaveModal({
     media === 'video' ? '视频跟着这个项目走，不进团队资产库和素材广场。'
     : media === 'text' ? '文本跟着这个项目走，不进团队资产库和素材广场。'
     : null
-  // 层段下方常驻说明（仅音频）。
-  const scopeNote = media === 'audio' ? '音频暂时只能存在项目里，团队资产库和素材广场的音频形态还在设计。' : null
+  // 层段下方常驻说明（1127：音频已能进团队库，不再有说明）。
+  const scopeNote: string | null = null
 
   /** 切层：可选项全变了，重置类目 / 保存方式 / 目标。 */
   function pickScope(s: Scope) {
     setScope(s)
-    const nextDests = destinationsForScope(media, s)
+    const nextDests = destinationsForScope(media, s, isOwnerUser)
     const nd = nextDests.length === 1 ? nextDests[0] : null
     setDest(nd)
     setMode(nd ? 'new' : null)
@@ -167,8 +176,14 @@ export function AssetSaveModal({
   }
 
   // 「加入已有」的挑选目标（项目库同类顶层资产）；角色音色挑目标角色。
+  // 团队库层选「角色声音」时挑的是团队库的角色（1127c）。
+  const teamCharacters = useMemo(
+    () => allAssets.filter((a) => a.scope === 'team' && a.scopeId === currentTeamId && a.category === 'character'),
+    [allAssets, currentTeamId],
+  )
+  const voiceTargets = scope === 'team' ? teamCharacters : characters
   const pickList: Asset[] =
-    dest === 'voice' ? characters : scope === 'project' && dest && mode === 'link' ? projectAssets.filter((a) => a.category === dest) : []
+    dest === 'voice' ? voiceTargets : scope === 'project' && dest && mode === 'link' ? projectAssets.filter((a) => a.category === dest) : []
   const targetAsset = pickList.find((a) => a.id === targetId) ?? null
 
   // 角色音色防呆：这段音频的血缘正指向所选角色。
@@ -230,6 +245,17 @@ export function AssetSaveModal({
     }
 
     // 团队库 / 广场：扁平化送一张图出去。
+    if (media === 'audio') {
+      if (source.kind !== 'canvasNode' && source.kind !== 'libraryAudio') return null
+      const audioUrl = source.kind === 'canvasNode' ? source.node.content ?? '' : source.audioUrl
+      const duration = source.kind === 'libraryAudio' ? source.duration : undefined
+      return {
+        kind: 'flat',
+        target: scope,
+        payload: { url: AUDIO_COVER, name: finalName, category: 'audio', audioUrl, ...(duration ? { duration } : {}) },
+        sourceAssetId,
+      }
+    }
     if (!url) return null
     const payload: FlatImagePayload = {
       url,
@@ -250,6 +276,11 @@ export function AssetSaveModal({
     return null // 其余情况不说话
   })()
 
+  // 1127 · 角色声音随存入申请一起提交（只展示，数据链路在 buildIntent / flattenToLibrary）。
+  const player = useSharedAudio()
+  const carryVoice =
+    source.kind === 'libraryImage' && dest === 'character' && scope === 'team' ? source.voice : undefined
+
   const namePlaceholder = dest === 'voice' ? '如：男主 · 磁性低音' : '输入素材名称'
 
   return (
@@ -264,21 +295,20 @@ export function AssetSaveModal({
           {/* ① 存到哪一层（三层货架恒展示，不可选的置灰 + 原因） */}
           {showScopeSeg && (
             <div className={styles.field}>
-              <label className={styles.label}>存到哪一层</label>
               <div className={styles.scopeRow}>
                 {SCOPE_SHELF.map((s) => {
                   const on = isScopeEnabled(s)
                   return (
-                    <button
-                      key={s}
-                      className={`${styles.scopeTile} ${scope === s ? styles.scopeTileOn : ''} ${on ? '' : styles.scopeTileOff}`}
-                      disabled={!on}
-                      title={on ? undefined : scopeDisabledReason(s)}
-                      onClick={() => on && pickScope(s)}
-                    >
-                      {SCOPE_LABEL[s]}
-                      {s === 'project' && <span className={styles.scopeSub}>{projectName}</span>}
-                    </button>
+                    <span key={s} className={styles.tipWrap} data-tip={on ? undefined : scopeDisabledReason(s)}>
+                      <button
+                        className={`${styles.scopeTile} ${scope === s ? styles.scopeTileOn : ''} ${on ? '' : styles.scopeTileOff}`}
+                        disabled={!on}
+                        onClick={() => on && pickScope(s)}
+                      >
+                        {SCOPE_LABEL[s]}
+                        {s === 'project' && <span className={styles.scopeSub}>{projectName}</span>}
+                      </button>
+                    </span>
                   )
                 })}
               </div>
@@ -293,27 +323,28 @@ export function AssetSaveModal({
               {allDests.map((d) => {
                 const on = isDestEnabled(d)
                 return (
-                  <button
-                    key={d}
-                    className={`${styles.catChip} ${dest === d ? styles.catChipOn : ''} ${on ? '' : styles.catChipOff}`}
-                    disabled={!on}
-                    title={on ? undefined : destDisabledReason(d)}
-                    onClick={() => on && pickDest(d)}
-                  >
-                    {DEST_LABEL[d]}
-                  </button>
+                  <span key={d} className={styles.tipWrap} data-tip={on ? undefined : destDisabledReason(d)}>
+                    <button
+                      className={`${styles.catChip} ${dest === d ? styles.catChipOn : ''} ${on ? '' : styles.catChipOff}`}
+                      disabled={!on}
+                      onClick={() => on && pickDest(d)}
+                    >
+                      {DEST_LABEL[d]}
+                    </button>
+                  </span>
                 )
               })}
             </div>
             {catNote && <div className={styles.segNote}>{catNote}</div>}
             {/* 角色音色：挑目标角色 + 防呆提示 */}
             {dest === 'voice' && (
+              <>
               <div className={styles.pickList}>
                 <div className={styles.popTitle}>选择目标角色</div>
-                {characters.length === 0 ? (
-                  <div className={styles.popEmpty}>本项目还没有角色</div>
+                {voiceTargets.length === 0 ? (
+                  <div className={styles.popEmpty}>{scope === 'team' ? '团队库还没有角色' : '本项目还没有角色'}</div>
                 ) : (
-                  characters.map((a) => (
+                  voiceTargets.map((a) => (
                     <button
                       key={a.id}
                       className={`${styles.matchItem} ${targetId === a.id ? styles.matchItemOn : ''}`}
@@ -326,6 +357,12 @@ export function AssetSaveModal({
                 )}
                 {isSelfSource && <p className={styles.warn}>这段音频由该角色的音色生成，无需再设为音色。</p>}
               </div>
+              {targetAsset?.voice && !isSelfSource && (
+                <p className={styles.replaceHint}>
+                  已有声音「{targetAsset.voice.name}」，保存后将替换。
+                </p>
+              )}
+              </>
             )}
           </div>
 
@@ -341,6 +378,25 @@ export function AssetSaveModal({
                 autoFocus
               />
               {nameError && <div className={styles.nameError}>{nameError}</div>}
+              {carryVoice && (
+                <>
+                  <div className={styles.voiceRow}>
+                    <span className={styles.voiceLabel}>声音</span>
+                    <span className={styles.voiceName}>{carryVoice.name}</span>
+                    <button
+                      type="button"
+                      className={`${styles.voicePlay} ${player.playingKey === 'voice' ? styles.voicePlayOn : ''}`}
+                      onClick={() => player.toggle('voice', carryVoice.previewUrl)}
+                      aria-label={player.playingKey === 'voice' ? '暂停' : '试听'}
+                    >
+                      {player.playingKey === 'voice' ? <PauseGlyph /> : <PlayGlyph />}
+                    </button>
+                  </div>
+                  <div className={styles.segNote}>
+                    {currentUser.role === 'sub' ? '角色声音会一起提交，由主账号一并审核' : '角色声音会一起存入团队库'}
+                  </div>
+                </>
+              )}
             </div>
           )}
           {dest === 'voice' && (
@@ -398,10 +454,30 @@ export function AssetSaveModal({
         </div>
 
         <div className={styles.actions}>
-          <button className={styles.btnGhost} onClick={onClose}>取消</button>
-          <button className={styles.btn} onClick={() => intent && onConfirm(intent)} disabled={!intent || !!nameError}>
-            保存
-          </button>
+          {confirmingReplace && targetAsset ? (
+            <>
+              <div className={styles.replaceNote}>
+                将替换「{targetAsset.name}」的团队默认声音。已添加到各项目的角色和已生成的配音不受影响，之后从团队库添加的副本会使用新声音。
+              </div>
+              <button className={styles.btnGhost} onClick={() => setConfirmingReplace(false)}>返回</button>
+              <button className={styles.btn} onClick={() => intent && onConfirm(intent)}>确认替换</button>
+            </>
+          ) : (
+            <>
+              <button className={styles.btnGhost} onClick={onClose}>取消</button>
+              <button
+                className={styles.btn}
+                onClick={() => {
+                  if (!intent) return
+                  if (intent.kind === 'voice' && scope === 'team' && targetAsset?.voice) setConfirmingReplace(true)
+                  else onConfirm(intent)
+                }}
+                disabled={!intent || !!nameError}
+              >
+                保存
+              </button>
+            </>
+          )}
         </div>
       </div>
     </Modal>

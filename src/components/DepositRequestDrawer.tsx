@@ -24,6 +24,8 @@ import { DEPOSIT_REJECT_REASONS } from '../data/reviewReasons'
 import { fmtRelTime, fmtClock } from '../services/fmtTime'
 import { ReviewReasonModal } from './ReviewReasonModal'
 import { DepositReviewLightbox } from './DepositReviewLightbox'
+import { PlayGlyph, PauseGlyph } from './AudioList'
+import { useSharedAudio } from './useSharedAudio'
 import styles from './DepositRequestDrawer.module.css'
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -64,6 +66,9 @@ export function DepositRequestDrawer({
   const [result, setResult] = useState<ActionResult | null>(null)
   const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null)
   const [reviewIndex, setReviewIndex] = useState<number | null>(null)
+  // 抽屉里共用一个 Audio 实例；打开大图审核时停掉（大图里有自己的播放器）。
+  const player = useSharedAudio()
+  useEffect(() => { if (reviewIndex !== null) player.stop() }, [reviewIndex]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => selectDepositRows(useStore.getState()), [world, applications])
   const pending = useMemo(() => rows.filter((r) => r.status === 'pending'), [rows])
@@ -187,6 +192,8 @@ export function DepositRequestDrawer({
                     row={r}
                     checked={selected.has(r.id)}
                     onToggle={() => toggleOne(r.id)}
+                    playing={player.playingKey === r.id}
+                    onPlay={() => player.toggle(r.id, r.audioUrl ?? '')}
                     onOpen={() => setReviewIndex(i)}
                     onApprove={() => runApprove(r.id)}
                     onReject={() => setRejectTarget({ id: r.id, name: r.name })}
@@ -211,7 +218,14 @@ export function DepositRequestDrawer({
                 <p className={styles.empty}>没有已处理的记录。</p>
               ) : (
                 <>
-                  {processedShown.map((r) => <ProcessedRow key={r.id} row={r} />)}
+                  {processedShown.map((r) => (
+                    <ProcessedRow
+                      key={r.id}
+                      row={r}
+                      playing={player.playingKey === r.id}
+                      onPlay={() => player.toggle(r.id, r.audioUrl ?? '')}
+                    />
+                  ))}
                   <div className={styles.footNote}>仅显示最近 30 天 · 查看全部</div>
                 </>
               )}
@@ -247,7 +261,25 @@ export function DepositRequestDrawer({
 }
 
 /** 缩略图：查得到封面就画图，查不到给占位块（不要崩）。 */
-function Thumb({ src, onClick }: { src: string; onClick?: () => void }) {
+function Thumb({
+  src, onClick, audio,
+}: {
+  src: string
+  onClick?: () => void
+  /** 音频行：缩略图位置放试听按钮，点它播放 / 暂停，不打开大图审核。 */
+  audio?: { playing: boolean; onPlay: () => void }
+}) {
+  if (audio) {
+    return (
+      <button
+        className={`${styles.playBtn} ${audio.playing ? styles.playBtnOn : ''}`}
+        onClick={audio.onPlay}
+        aria-label={audio.playing ? '暂停' : '试听'}
+      >
+        <span className={styles.playDisc}>{audio.playing ? <PauseGlyph /> : <PlayGlyph />}</span>
+      </button>
+    )
+  }
   const inner = src ? <img className={styles.thumb} src={src} alt="" /> : <div className={styles.thumbEmpty} />
   return onClick
     ? <button className={styles.thumbBtn} onClick={onClick} title="查看大图审核">{inner}</button>
@@ -255,11 +287,13 @@ function Thumb({ src, onClick }: { src: string; onClick?: () => void }) {
 }
 
 function PendingRow({
-  row, checked, onToggle, onOpen, onApprove, onReject,
+  row, checked, onToggle, playing, onPlay, onOpen, onApprove, onReject,
 }: {
   row: DepositReviewRow
   checked: boolean
   onToggle: () => void
+  playing: boolean
+  onPlay: () => void
   onOpen: () => void
   onApprove: () => void
   onReject: () => void
@@ -267,9 +301,12 @@ function PendingRow({
   return (
     <div className={`${styles.row} ${checked ? styles.rowChecked : ''}`}>
       <input type="checkbox" className={styles.check} checked={checked} onChange={onToggle} aria-label={`选择 ${row.name}`} />
-      <Thumb src={row.cover} onClick={onOpen} />
+      <Thumb src={row.cover} onClick={onOpen} audio={row.category === 'audio' ? { playing, onPlay } : undefined} />
       <button className={styles.rowMain} onClick={onOpen} title="查看大图审核">
-        <div className={styles.rowName}>{row.name}</div>
+        <div className={styles.rowName}>
+          {row.name}
+          {row.voice && <span className={styles.voiceTag}>含声音</span>}
+        </div>
         <div className={styles.rowMeta}>
           <span className={styles.catTag}>{CATEGORY_LABEL[row.category]}</span>
           {row.applicantName} · 来自「{row.fromLabel}」
@@ -284,13 +321,16 @@ function PendingRow({
   )
 }
 
-function ProcessedRow({ row }: { row: DepositReviewRow }) {
+function ProcessedRow({ row, playing, onPlay }: { row: DepositReviewRow; playing: boolean; onPlay: () => void }) {
   const tag = STATUS_TAG[row.status]
   return (
     <div className={`${styles.row} ${styles.rowDone}`}>
-      <Thumb src={row.cover} />
+      <Thumb src={row.cover} audio={row.category === 'audio' ? { playing, onPlay } : undefined} />
       <div className={styles.rowMain}>
-        <div className={styles.rowName}>{row.name}</div>
+        <div className={styles.rowName}>
+          {row.name}
+          {row.voice && <span className={styles.voiceTag}>含声音</span>}
+        </div>
         <div className={styles.rowMeta}>{row.applicantName} · {row.fromLabel}</div>
         {row.reason && <div className={styles.reason}>理由：{row.reason}</div>}
       </div>

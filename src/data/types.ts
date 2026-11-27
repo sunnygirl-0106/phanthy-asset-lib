@@ -78,6 +78,9 @@ export interface FlatImagePayload {
   category: Category   // 不允许 'other'
   prompt?: string      // 提示词随图走（离开项目库后只读）
   voice?: Voice        // 仅角色类目；随图走
+  // 1127：这个载荷现在也承载音频（category==='audio'），此时 url 是占位封面。
+  audioUrl?: string    // 仅 category==='audio'：可播放音源（画布节点的 node.content）
+  duration?: string    // 仅 audio，可空；有就带上
 }
 
 /**

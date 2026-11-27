@@ -14,6 +14,8 @@ import { useEffect, useState } from 'react'
 import type { Category } from '../data/types'
 import type { DepositReviewRow } from '../store/useStore'
 import { fmtClock } from '../services/fmtTime'
+import { PlayGlyph, PauseGlyph, WAVE_BARS } from './AudioList'
+import { useSharedAudio } from './useSharedAudio'
 import styles from './DepositReviewLightbox.module.css'
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -44,6 +46,11 @@ export function DepositReviewLightbox({
 }) {
   const [fit, setFit] = useState<'contain' | 'actual'>('contain')
   const row = rows[index]
+  // 音频卡与「声音」行共用同一个播放实例：播一个时另一个停；切条 / 关闭时停止。
+  const player = useSharedAudio()
+  const rowId = row?.id
+  useEffect(() => () => player.stop(), [rowId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const isAudio = row?.category === 'audio'
 
   // 键盘：Y 通过 · N 驳回 · ← → 切换 · Esc 关闭。row 有效且未被上层弹窗接管时才绑。
   useEffect(() => {
@@ -73,13 +80,35 @@ export function DepositReviewLightbox({
       <div className={styles.stage}>
         {/* ── 左：大图 + 缩放控件 ── */}
         <div className={styles.imageWrap}>
-          {row.cover
+          {isAudio ? (
+            <div className={`${styles.audioCard} ${player.playingKey === 'audio' ? styles.audioCardOn : ''}`}>
+              <button
+                className={`${styles.audioBigPlay} ${player.playingKey === 'audio' ? styles.audioBigPlayOn : ''}`}
+                onClick={() => player.toggle('audio', row.audioUrl ?? '')}
+                aria-label={player.playingKey === 'audio' ? '暂停' : '试听'}
+              >
+                {player.playingKey === 'audio' ? <PauseGlyph /> : <PlayGlyph />}
+              </button>
+              <div className={styles.audioCardName}>{row.name}</div>
+              <span className={`${styles.audioWave} ${player.playingKey === 'audio' ? styles.audioWaveOn : ''}`} aria-hidden>
+                {[...WAVE_BARS, ...WAVE_BARS].map((h, i) => (
+                  <span key={i} style={{ height: `${Math.round(h * 100)}%`, animationDelay: `${(i % 9) * 80}ms` }} />
+                ))}
+              </span>
+              <div className={styles.audioMeta}>
+                <span className={styles.audioTag}>音频素材</span>
+                {row.duration && <span className={styles.audioCardDur}>{row.duration}</span>}
+              </div>
+            </div>
+          ) : row.cover
             ? <img className={`${styles.image} ${fit === 'actual' ? styles.imageActual : ''}`} src={row.cover} alt={row.name} />
             : <div className={styles.imageEmpty}>无预览图</div>}
-          <div className={styles.zoomBar}>
-            <button className={`${styles.zoomBtn} ${fit === 'actual' ? styles.zoomOn : ''}`} onClick={() => setFit('actual')}>100%</button>
-            <button className={`${styles.zoomBtn} ${fit === 'contain' ? styles.zoomOn : ''}`} onClick={() => setFit('contain')}>适应窗口</button>
-          </div>
+          {!isAudio && (
+            <div className={styles.zoomBar}>
+              <button className={`${styles.zoomBtn} ${fit === 'actual' ? styles.zoomOn : ''}`} onClick={() => setFit('actual')}>100%</button>
+              <button className={`${styles.zoomBtn} ${fit === 'contain' ? styles.zoomOn : ''}`} onClick={() => setFit('contain')}>适应窗口</button>
+            </div>
+          )}
         </div>
 
         {/* ── 右：信息 + 操作 ── */}
@@ -101,7 +130,22 @@ export function DepositReviewLightbox({
             <Field label="类型" value={CATEGORY_LABEL[row.category]} />
             <Field label="申请人" value={row.applicantName} />
             <Field label="来源项目" value={row.fromLabel} />
-            <Field label="规格" value={SPEC_PLACEHOLDER} />
+            <Field label="规格" value={isAudio ? (row.duration ? `音频 · ${row.duration}` : '音频') : SPEC_PLACEHOLDER} />
+            {row.voice && (
+              <div className={styles.field}>
+                <dt className={styles.fieldLabel}>声音</dt>
+                <dd className={`${styles.fieldValue} ${styles.voiceVal}`}>
+                  <span>{row.voice.name}</span>
+                  <button
+                    className={`${styles.voicePlay} ${player.playingKey === 'voice' ? styles.voicePlayOn : ''}`}
+                    onClick={() => player.toggle('voice', row.voice?.previewUrl ?? '')}
+                    aria-label={player.playingKey === 'voice' ? '暂停' : '试听'}
+                  >
+                    {player.playingKey === 'voice' ? <PauseGlyph /> : <PlayGlyph />}
+                  </button>
+                </dd>
+              </div>
+            )}
             <Field label="提交时间" value={fmtClock(row.createdAt)} />
           </dl>
 

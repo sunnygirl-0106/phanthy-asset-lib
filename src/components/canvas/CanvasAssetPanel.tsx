@@ -8,7 +8,7 @@
  * 卡片网格（AssetCard）、点开详情（AssetDetail），详情内提供画布专属的「使用」。
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Scope, Asset } from '../../data/types'
 import type { Media } from '../../services/canvasService'
 import { useStore, useCurrentUser } from '../../store/useStore'
@@ -65,6 +65,26 @@ const CATEGORY_TABS: { value: CategoryFilter; label: string }[] = [
   { value: 'audio', label: '音频' },
   { value: 'other', label: '其他' },
 ]
+
+/** 各库实际能有的类目（1127b）：团队库没有「其他」，广场本期没有音频 / 其他。只管显示哪些 tab，不改数据过滤。 */
+const TABS_BY_SCOPE: Record<Scope, CategoryFilter[]> = {
+  project: ['all', 'character', 'costume', 'scene', 'prop', 'audio', 'other'],
+  team: ['all', 'character', 'costume', 'scene', 'prop', 'audio'],
+  plaza: ['all', 'character', 'costume', 'scene', 'prop'],
+}
+
+/** 当前该显示哪些类目 tab：搜索中跨三库搜，用全集；选图模式再去掉音频和其他。 */
+export function visibleTabs(scope: Scope, searching: boolean, picking: boolean): CategoryFilter[] {
+  const base = searching ? TABS_BY_SCOPE.project : TABS_BY_SCOPE[scope]
+  return base.filter((t) => !picking || (t !== 'audio' && t !== 'other'))
+}
+
+/** 选中的类目在当前可见 tab 里没有就回到「全部」。 */
+export function normalizeCategory(
+  category: CategoryFilter, scope: Scope, searching: boolean, picking: boolean,
+): CategoryFilter {
+  return visibleTabs(scope, searching, picking).includes(category) ? category : 'all'
+}
 
 /** 资产 → 画布节点媒介。「其他」类目读 fields.media（图/视频/文本/音频），让存下的留存物按原媒介拖回画布。 */
 function mediaOf(asset: Asset): Media {
@@ -158,6 +178,10 @@ export function CanvasAssetPanel({
   // 只列成品：空壳 / 生成中 / 失败的资产不进画布资产网格。
   const q = query.trim().toLowerCase()
   const searching = q.length > 0
+  // 切库 / 进出搜索时，当前类目若在新的 tab 集里不可见就复位到「全部」。
+  useEffect(() => {
+    setCategory((c) => normalizeCategory(c, scope, searching, picking))
+  }, [scope, searching, picking])
   const items = world.assets
     .filter((a) => canSee(world, user, a))
     .filter((a) => a.status === 'done')
@@ -385,7 +409,7 @@ export function CanvasAssetPanel({
 
       {/* 类目筛选：青色下划线 Tab（对齐 Figma 头部）。选图模式隐藏「音频」「其他」（只挑图片作参考 · 5a）。 */}
       <div className={styles.catTabs} role="tablist">
-        {CATEGORY_TABS.filter((t) => !picking || (t.value !== 'audio' && t.value !== 'other')).map((t) => (
+        {CATEGORY_TABS.filter((t) => visibleTabs(scope, searching, picking).includes(t.value)).map((t) => (
           <button
             key={t.value}
             role="tab"

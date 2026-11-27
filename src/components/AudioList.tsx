@@ -21,7 +21,7 @@ export const audioSrcOf = (a: Asset): string => (a.fields.audioUrl as string) ||
 export const audioDurationOf = (a: Asset): string => (a.fields.duration as string) || ''
 
 /** 波形占位：一排固定高度的竖条（0–1），不接真实音频分析，纯装饰。 */
-const WAVE_BARS = [
+export const WAVE_BARS = [
   0.3, 0.5, 0.7, 0.45, 0.85, 0.6, 0.35, 0.9, 0.55, 0.4, 0.75, 0.5, 0.65, 0.3, 0.8,
   0.5, 0.35, 0.7, 0.95, 0.45, 0.6, 0.4, 0.85, 0.55, 0.3, 0.7, 0.5, 0.4, 0.6, 0.35,
 ]
@@ -36,10 +36,12 @@ export type AudioListMode =
     }
   | {
       kind: 'library'
-      /** 改名：走 store.renameAsset（自带库内同名去重）；返回结果供行内提示。 */
-      onRename: (a: Asset, newName: string) => ActionResult
-      /** 删除：走 store.runDeleteAsset。 */
-      onDelete: (a: Asset) => void
+      /** 改名：走 store.renameAsset（自带库内同名去重）；返回结果供行内提示。不传 = 只读，不能改名。 */
+      onRename?: (a: Asset, newName: string) => ActionResult
+      /** 删除：走 store.runDeleteAsset。不传 = 不渲染删除按钮。 */
+      onDelete?: (a: Asset) => void
+      /** 存入团队库：不传 = 不渲染该按钮（项目库音频行用）。 */
+      onDeposit?: (a: Asset) => void
     }
 
 /**
@@ -87,7 +89,7 @@ export function AudioList({
   }
 
   function commitEdit(a: Asset) {
-    if (mode.kind !== 'library') return
+    if (mode.kind !== 'library' || !mode.onRename) return
     const r = mode.onRename(a, draft)
     if (r.ok) {
       setEditingId(null)
@@ -142,7 +144,7 @@ export function AudioList({
                 }}
                 onBlur={() => setEditingId(null)}
               />
-            ) : mode.kind === 'library' ? (
+            ) : mode.kind === 'library' && mode.onRename ? (
               // 双击标题即可改名（符合直觉；不再用 hover 铅笔）。
               <span
                 className={`${styles.audioName} ${styles.audioNameEditable}`}
@@ -153,6 +155,12 @@ export function AudioList({
               </span>
             ) : (
               <span className={styles.audioName}>{a.name}</span>
+            )}
+
+            {mode.kind === 'library' && mode.onDeposit && !editing && (
+              <button className={styles.audioDeposit} onClick={() => mode.onDeposit?.(a)}>
+                存入团队库
+              </button>
             )}
 
             <span className={styles.audioWave} aria-hidden>
@@ -167,15 +175,17 @@ export function AudioList({
                 使用
               </button>
             ) : (
-              !editing && (
+              !editing && mode.onDelete && (
                 <span className={styles.audioActions}>
-                  <button
-                    className={styles.audioIconBtn}
-                    title="删除"
-                    onClick={() => mode.onDelete(a)}
-                  >
-                    <TrashGlyph />
-                  </button>
+                  {mode.onDelete && (
+                    <button
+                      className={styles.audioIconBtn}
+                      title="删除"
+                      onClick={() => mode.onDelete?.(a)}
+                    >
+                      <TrashGlyph />
+                    </button>
+                  )}
                 </span>
               )
             )}
@@ -190,7 +200,7 @@ export function AudioList({
 
 /* ── 内联图标 ── */
 
-function PlayGlyph() {
+export function PlayGlyph() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
       <path d="M8 5v14l11-7z" />
@@ -198,7 +208,7 @@ function PlayGlyph() {
   )
 }
 
-function PauseGlyph() {
+export function PauseGlyph() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
       <rect x="6" y="5" width="4" height="14" rx="1" />

@@ -12,12 +12,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Category, Asset } from '../data/types'
-import { useStore } from '../store/useStore'
+import { useStore, useCurrentUser } from '../store/useStore'
 import { refsReady, coverOf } from '../services/assetService'
 import { AssetCard } from './AssetCard'
 import { AssetDetail } from './AssetDetail'
 import { VideoLightbox } from './VideoLightbox'
-import { AudioList } from './AudioList'
+import { AudioList, audioSrcOf, audioDurationOf } from './AudioList'
+import { AssetSaveModal, type SaveIntent } from './AssetSaveModal'
 import { BatchGenerateModal } from './BatchGenerateModal'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Pager, PAGE_SIZE } from './Pager'
@@ -87,6 +88,8 @@ export function ProjectAssetLibrary({ projectId }: { projectId: string }) {
   const renameAsset = useStore((s) => s.renameAsset)
   const runDeleteAsset = useStore((s) => s.runDeleteAsset)
   const createShellAsset = useStore((s) => s.createShellAsset)
+  const runSendImage = useStore((s) => s.runSendImage)
+  const user = useCurrentUser()
   // 演示脚手架（0805）：左下角「演示」控件用，只服务于讲解、交付时移除。
   const demoStep = useStore((s) => s.demoStep)
   const runDemoAnalyze = useStore((s) => s.runDemoAnalyze)
@@ -105,6 +108,7 @@ export function ProjectAssetLibrary({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmDelete, setConfirmDelete] = useState(false) // 批量删除二次确认弹窗
   const [confirmSingle, setConfirmSingle] = useState<Asset | null>(null) // 单份删除二次确认弹窗
+  const [depositAudio, setDepositAudio] = useState<Asset | null>(null) // 音频行「存入团队库」弹窗
   const [detailAssetId, setDetailAssetId] = useState<string | null>(null)
   // 「其他」视频：在库里点卡片即全屏播放（不进详情，直接预览）。
   const [videoPreview, setVideoPreview] = useState<{ asset: Asset; src?: string; poster?: string; name: string } | null>(null)
@@ -296,6 +300,16 @@ export function ProjectAssetLibrary({ projectId }: { projectId: string }) {
     onRename: (a: Asset, name: string) => renameAsset(a.id, name),
     // 删除不再直接执行：和卡片一样先弹二次确认（PRD #2）。
     onDelete: (a: Asset) => setConfirmSingle(a),
+    onDeposit: (a: Asset) => setDepositAudio(a),
+  }
+
+  /** 音频存入团队库：主账号直接入库，子账号提交申请；重复拦截在 runSendImage 里。 */
+  function confirmDeposit(intent: SaveIntent) {
+    if (intent.kind === 'flat') {
+      const r = runSendImage({ target: intent.target, payload: intent.payload, sourceAssetId: intent.sourceAssetId })
+      showToast(r.message)
+    }
+    setDepositAudio(null)
   }
 
   /** 音频行的批量选择（PRD #2：批量删除要包含音频与「其他」）。 */
@@ -599,6 +613,23 @@ export function ProjectAssetLibrary({ projectId }: { projectId: string }) {
           initialCat={batchModal.cat}
           onClose={() => setBatchModal(null)}
           onDone={showToast}
+        />
+      )}
+
+      {depositAudio && (
+        <AssetSaveModal
+          source={{ kind: 'libraryAudio', assetId: depositAudio.id, defaultName: depositAudio.name, audioUrl: audioSrcOf(depositAudio), duration: audioDurationOf(depositAudio) || undefined }}
+          projectId={projectId}
+          projectName={world.projects.find((p) => p.id === projectId)?.name ?? '当前项目'}
+          allowedScopes={['team']}
+          defaultScope="team"
+          projectAssets={[]}
+          characters={[]}
+          allAssets={world.assets}
+          currentUser={user}
+          currentTeamId={user.teamId}
+          onConfirm={confirmDeposit}
+          onClose={() => setDepositAudio(null)}
         />
       )}
 

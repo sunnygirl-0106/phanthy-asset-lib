@@ -57,6 +57,7 @@ import {
   getTeam,
   isAdmin,
   isListed,
+  isOwner,
 } from '../services/permission'
 import {
   saveCanvasNodeToProject,
@@ -488,18 +489,29 @@ export const useStore = create<StoreState>()(
         //      · 这张图正在审批 / 审核中（再提一次只会多一条待办）
         //      · 这张图已经躺在目标库里了（团队库 / 广场）
         //    图片身份按裸地址认（候选池 url 带 ?g=N 去重后缀，必须先剥掉）。
-        const imgKey = payload.url.split('?')[0]
-        const sameImage = (u: string) => u.split('?')[0] === imgKey
+        //    1127：音频的 url 都是同一张占位封面，身份键改用 audioUrl。
+        const isAudio = payload.category === 'audio'
+        const bare = (u: string) => u.split('?')[0]
+        const imgKey = bare(isAudio ? payload.audioUrl ?? '' : payload.url)
+        const sameImage = (u: string) => bare(u) === imgKey
         if (target === 'team') {
           if (!user.teamId) return fail('当前账号没有团队库')
           const pendingDeposit = applications.some(
-            (a) => a.status === 'pending' && a.applicantId === user.id && sameImage(a.payload.url),
+            (a) =>
+              a.status === 'pending' &&
+              a.applicantId === user.id &&
+              sameImage(isAudio ? a.payload.audioUrl ?? '' : a.payload.url),
           )
-          if (pendingDeposit) return fail('这张图片已提交，正在等待主账号审批')
+          if (pendingDeposit) return fail(isAudio ? `音频「${name}」已提交，等待主账号审批` : '这张图片已提交，正在等待主账号审批')
           const alreadyInTeam = world.assets.some(
-            (a) => a.scope === 'team' && a.scopeId === user.teamId && sameImage(a.cover ?? ''),
+            (a) =>
+              a.scope === 'team' &&
+              a.scopeId === user.teamId &&
+              (isAudio
+                ? a.category === 'audio' && sameImage((a.fields.audioUrl as string) ?? '')
+                : a.category !== 'audio' && sameImage(a.cover ?? '')),
           )
-          if (alreadyInTeam) return fail('这张图片已存入团队库，无需重复提交')
+          if (alreadyInTeam) return fail(isAudio ? `音频「${name}」已存入团队库，无需重复提交` : '这张图片已存入团队库，无需重复提交')
           if (libraryHasSameName(world.assets, 'team', user.teamId, name)) {
             return fail(`团队库已有同名「${name}」，请换个名字`)
           }
@@ -1260,6 +1272,8 @@ export const useStore = create<StoreState>()(
         if (!asset) return fail('数据不存在')
         const name = newName.trim()
         if (!name) return fail('名字不能为空')
+        const renamer = findUser(world, get().currentUserId)
+        if (asset.scope === 'team' && renamer && !isOwner(renamer)) return fail('团队库只有主账号能改名')
         // 去重（v5：库内顶层资产名唯一）：在这份资产所在的库（它自己的 scope+scopeId）里，
         // 除它自己外若已有同名顶层资产，挡下、提示改名。跨库/跨项目允许重名。
         if (
@@ -1435,6 +1449,10 @@ export interface DepositReviewRow {
   reason?: string
   /** 团队库已有同名资产：大图审核里给琥珀提示（现逻辑同名通过会失败，先让审批人知道）。 */
   sameNameInLibrary: boolean
+  /** 1127：音频申请的音源 / 时长；角色申请随带的声音。 */
+  audioUrl?: string
+  duration?: string
+  voice?: Voice
 }
 
 export function selectDepositRows(state: StoreState): DepositReviewRow[] {
@@ -1458,6 +1476,9 @@ export function selectDepositRows(state: StoreState): DepositReviewRow[] {
         reviewedAt: a.reviewedAt,
         status: a.status,
         reason: a.reason,
+        audioUrl: a.payload.audioUrl,
+        duration: a.payload.duration,
+        voice: a.payload.voice,
         // 只有待处理行才需要提醒同名（已处理的同名早在通过那一刻拦下了）。
         sameNameInLibrary:
           a.status === 'pending' &&

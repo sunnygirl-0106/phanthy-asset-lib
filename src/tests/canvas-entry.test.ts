@@ -81,10 +81,12 @@ describe('入口一 · 出现条件（canUploadToProject）', () => {
     expect(scopesForNode(fromProject)).toContain('plaza')
     // 团队库/广场来源：三层都能存（含"另存一份项目库"）。
     expect(scopesForNode(node({ source: { scope: 'team', assetId: 'a_suwan' } }))).toEqual(['project', 'team', 'plaza'])
-    // 视频 / 文本 / 音频媒介只能待在项目库（音频：0811 收口）。
+    // 视频 / 文本只能待在项目库；音频（1127）可进项目库 + 团队库，不进广场。
     expect(scopesForNode(node({ media: 'video' }))).toEqual(['project'])
     expect(scopesForNode(node({ media: 'text' }))).toEqual(['project'])
-    expect(scopesForNode(node({ media: 'audio' }))).toEqual(['project'])
+    expect(scopesForNode(node({ media: 'audio' }))).toEqual(['project', 'team'])
+    // 来自项目库的音频节点：去掉 project，只剩团队库。
+    expect(scopesForNode(node({ media: 'audio', source: { scope: 'project', assetId: 'x' } }))).toEqual(['team'])
   })
 })
 
@@ -206,6 +208,10 @@ describe('入口一 · 产出意图（saveCanvasNodeToProject 纯函数）', () 
     // 团队库：滤掉 other / voice。
     expect(destinationsForScope('image', 'team')).toEqual(['character', 'prop', 'costume', 'scene'])
     expect(destinationsForScope('audio', 'team')).toEqual(['audio'])
+    expect(destinationsForScope('audio', 'plaza')).toEqual([])
+    expect(destinationsForScope('audio', 'team')).not.toContain('voice') // 子账号：团队角色的声音不能设
+    expect(destinationsForScope('audio', 'team', true)).toEqual(['audio', 'voice']) // 主账号可以（1127c）
+    expect(destinationsForScope('audio', 'plaza', true)).toEqual([])
     expect(destinationsForScope('image', 'plaza')).toEqual(['character', 'prop', 'costume', 'scene'])
   })
 

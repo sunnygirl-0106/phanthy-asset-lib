@@ -208,7 +208,10 @@ export function makeCandidate(url: string, prompt?: string): Candidate {
 
 /** 校验一张图的出库载荷是否合法（0810）。 */
 function assertPayload(p: FlatImagePayload, target: '团队库' | '素材广场'): void {
-  if (!p.url) throw new AssetRuleError('没有可提交的图片。')
+  if (p.category === 'audio') {
+    if (!p.audioUrl) throw new AssetRuleError('没有可提交的音频。')
+    if (target === '素材广场') throw new AssetRuleError('音频暂不进素材广场。')
+  } else if (!p.url) throw new AssetRuleError('没有可提交的图片。')
   if (!p.name.trim()) throw new AssetRuleError('请先给这张素材起个名字。')
   if (p.category === 'other') {
     throw new AssetRuleError(
@@ -263,7 +266,10 @@ export function flattenToLibrary(
     candidates: undefined,        // ← 扁平：没有图片列表
     references: undefined,         // ← 扁平：没有参考槽（0812）
     referencedFrom: undefined,
-    fields: {},
+    fields:
+      payload.category === 'audio'
+        ? { audioUrl: payload.audioUrl, ...(payload.duration ? { duration: payload.duration } : {}) }
+        : {},
     tags: [],
     voice: payload.voice ? { ...payload.voice } : undefined,
     contributedBy: target.scope === 'plaza' ? target.contributedBy : undefined,

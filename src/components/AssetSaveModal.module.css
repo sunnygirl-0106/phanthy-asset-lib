@@ -43,9 +43,9 @@
 /* ── 主体 ── */
 /* 库内单图送出（无"存到哪一层"段）：内容不多，给个下限即可，不必占很高。 */
 .content { padding: 22px 24px 4px; overflow-y: auto; min-height: 300px; }
-/* 画布/本地保存流（有"存到哪一层"段）：固定高度，让 项目库 / 团队库 / 广场 / 切类目 / 关联已有
-   各态高度一致——不再点一下就变高或蹦出滚动条。常见态不出滚动条，只有关联列表很长才在其内部滚。 */
-.contentTall { height: 500px; }
+/* 画布/本地保存流（有层选择段）：给一个最小高度防止切换时抖动太大，内容多了自然撑高（上限 520，再多内部滚）。
+   原先固定 500px，常见态下面一大片空白。 */
+.contentTall { min-height: 340px; max-height: 520px; }
 .content::-webkit-scrollbar { width: 6px; }
 .content::-webkit-scrollbar-thumb { background: #2b323c; border-radius: 6px; }
 
@@ -227,6 +227,7 @@
 .actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 8px 24px 24px;
 }
@@ -302,8 +303,31 @@
 .scopeSub { font-size: 11px; font-weight: 500; color: var(--text-muted); }
 
 /* 置灰态（0811 §1 统一样式）：保留位置，不响应交互，靠 title / 段下说明给原因。 */
+/* 置灰项：按钮自己不收鼠标（pointer-events:none），悬停由外层 .tipWrap 接，显示不可选原因。
+   原生 title 在 disabled 按钮上浏览器不稳定地不出，所以自绘 tooltip。 */
 .scopeTileOff,
 .catChipOff { opacity: 0.38; cursor: not-allowed; pointer-events: none; }
+
+.tipWrap { position: relative; display: flex; min-width: 0; }
+.tipWrap > .scopeTile { width: 100%; }
+.tipWrap[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-main);
+  background: var(--panel-float);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
 
 /* 段下常驻说明（不是 hover 才出——置灰项本身不响应 hover）。 */
 .segNote { margin-top: 10px; font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
@@ -395,3 +419,25 @@
   color: var(--text-muted);
   line-height: 1.5;
 }
+
+/* 1127：随申请提交的角色声音行 */
+.voiceRow { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.voiceLabel { font-size: 12.5px; color: var(--text-faint); }
+.voiceName { font-size: 13.5px; color: var(--text-main); }
+.voicePlay {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main); cursor: pointer;
+}
+.voicePlay:hover { border-color: var(--accent); color: var(--accent); }
+.voicePlayOn { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+
+/* 1127c：替换团队默认声音的二次确认（占住操作条，说明在按钮上方） */
+.replaceNote {
+  flex-basis: 100%; font-size: 12.5px; line-height: 1.6; color: #e6c07a;
+  background: rgba(214, 158, 46, 0.12); border: 1px solid rgba(214, 158, 46, 0.32);
+  border-radius: 10px; padding: 10px 12px; margin-bottom: 4px;
+}
+
+/* 目标角色已有声音：选中后的就地提示（琥珀色，提醒会被替换） */
+.replaceHint { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: #e6c07a; }

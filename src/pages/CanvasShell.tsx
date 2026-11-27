@@ -15,7 +15,7 @@ import { useRef, useState } from 'react'
 import type { Route } from '../hooks/useHashRoute'
 import type { Media, CanvasNode as Node } from '../services/canvasService'
 import { useStore, useCurrentUser } from '../store/useStore'
-import { getProject, getTeam, canSeeProjectAssets } from '../services/permission'
+import { getProject, getTeam, canSeeProjectAssets, canEditVoice } from '../services/permission'
 import { scopesForNode } from '../services/canvasService'
 import { CanvasStage } from '../components/canvas/CanvasStage'
 import { CanvasSidebar } from '../components/canvas/CanvasSidebar'
@@ -46,8 +46,15 @@ const PLACEHOLDER_POOL = [
   assetUrl('assets/canvas/portraits/portrait-6.jpg'),
 ]
 
-/** 新建音频节点的占位音源：Demo 无真实录音，复用预置音色 mp3，能真的点开试听、也能存进库/设为音色。 */
-const AUDIO_PLACEHOLDER_SRC = assetUrl('assets/voices/v04_yuanqi-shaonv_female.mp3')
+/**
+ * 新建音频节点的占位音源：Demo 无真实录音，复用预置音色 mp3，能真的点开试听、也能存进库/设为音色。
+ * 避开种子音频用到的四段（v01–v04），否则新建节点存团队库会被当成「已存入」；
+ * 两段轮着用，所以连建第三个起会和前面存过的重复（真实录音不会有这问题）。
+ */
+const AUDIO_PLACEHOLDER_POOL = [
+  assetUrl('assets/voices/v05_yujie_female.mp3'),
+  assetUrl('assets/voices/v06_zhixing-nvsheng_female.mp3'),
+]
 
 /** 左侧悬浮工具条上唯一“开着”的浮层：加节点菜单 / 资产面板 / 都关。 */
 type Flyout = 'add' | 'folder' | null
@@ -129,7 +136,7 @@ export function CanvasShell({
       // 图片 / 视频都要封面：图片用人像占位，视频用一张占位海报（首帧）。
       cover: isImage || isVideo ? PLACEHOLDER_POOL[nodes.length % PLACEHOLDER_POOL.length] : undefined,
       // 音频节点带可试听音源；文本节点给占位正文；视频节点 content 作视频源、本期留空占位。
-      content: media === 'text' ? '在这里写提示词 / 描述…' : isAudio ? AUDIO_PLACEHOLDER_SRC : isVideo ? '' : undefined,
+      content: media === 'text' ? '在这里写提示词 / 描述…' : isAudio ? AUDIO_PLACEHOLDER_POOL[nodes.filter((x) => x.media === 'audio').length % AUDIO_PLACEHOLDER_POOL.length] : isVideo ? '' : undefined,
     }
     setNodes((prev) => [...prev, n])
     setSelectedId(n.id)
@@ -182,9 +189,19 @@ export function CanvasShell({
 
     // 角色音色：setVoice 落到该角色，不产生资产（原样保留 confirmSetVoice 的行为，不展开面板）。
     if (intent.kind === 'voice') {
+      const role = world.assets.find((c) => c.id === intent.roleId)
+      if (!role || !canEditVoice(user, role)) {
+        showToast(false, '团队角色的声音仅主账号可设置')
+        setSaveNode(null)
+        return
+      }
       setVoice(intent.roleId, intent.voice)
-      const role = projectCharacters.find((c) => c.id === intent.roleId)
-      showToast(true, `已设为「${role?.name ?? '角色'}」的音色，复刻将在接入语音模型后生效`)
+      showToast(
+        true,
+        role.scope === 'team'
+          ? `已设为「${role.name}」的团队默认声音`
+          : `已设为「${role.name}」的音色，复刻将在接入语音模型后生效`,
+      )
       setSaveNode(null)
       return
     }
