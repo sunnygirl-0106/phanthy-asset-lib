@@ -48,7 +48,7 @@ const CAT_LABEL: Record<Category, string> = {
 }
 /** 新增资产弹窗主文案（0810 · §5.2.2）。 */
 const CREATE_DESC: Partial<Record<Category, string>> = {
-  character: '新增一个角色。形象、提示词与音色可在详情页中逐步完善。',
+  character: '新增一个角色。形象、提示词与声音可在详情页中逐步完善。',
   costume: '新增一件服装。款式描述与参考图可在详情页中逐步完善。',
   scene: '新增一个场景。环境描述与参考图可在详情页中逐步完善。',
   prop: '新增一件道具。外观描述与参考图可在详情页中逐步完善。',
@@ -579,7 +579,7 @@ export function ProjectAssetLibrary({ projectId }: { projectId: string }) {
           <div className={`${styles.createCard} ${styles.confirmDeleteCard}`} onKeyDown={(e) => { if (e.key === 'Escape') setConfirmDelete(false) }}>
             <h4 className={styles.createTitle}>删除选中的 {selected.size} 项？</h4>
             <p className={styles.createDesc}>
-              这些资产的全部图片、提示词与音色会一并删除，<b>删除后无法恢复</b>。
+              这些资产的全部图片、提示词与声音会一并删除，<b>删除后无法恢复</b>。
               已复用到画布、团队库或素材广场的副本不受影响。
             </p>
             <div className={styles.createActs}>
@@ -596,7 +596,7 @@ export function ProjectAssetLibrary({ projectId }: { projectId: string }) {
           title={`删除「${confirmSingle.name}」？`}
           body={
             <>
-              该资产的全部图片、提示词与音色会一并删除，<b>删除后无法恢复</b>。
+              该资产的全部图片、提示词与声音会一并删除，<b>删除后无法恢复</b>。
               已复用到画布、团队库或素材广场的副本不受影响。
             </>
           }

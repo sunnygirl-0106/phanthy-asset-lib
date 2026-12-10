@@ -4,7 +4,7 @@
  * 音频不走图片那套「类目瓷砖 + 新建/关联」弹窗，而是按【用途】二选一：
  *   ① 音频素材：台词 / BGM / 音效，存入项目资产库（可选：关联到某个角色）。
  *      → 走现有 runSaveToProject(node, pid, { category:'audio', mode:'new', name, roleId? })。
- *   ② 角色音色：用这段声音作为某个角色的音色（复刻样本）。
+ *   ② 角色音色：用这段录音作为某个角色的声音（复刻样本）。
  *      → 构造一个 cloned Voice，调 setVoice 落到该角色；此路径不产生 audio 资产。
  *
  * 本组件只收集用户选择、拼出 spec / voice 交给上层提交（与 UploadToLibraryModal 一致的职责边界）。
@@ -84,8 +84,8 @@ export function SaveAudioModal({
               className={`${styles.choice} ${purpose === 'voice' ? styles.choiceOn : ''}`}
               onClick={() => setPurpose('voice')}
             >
-              <span className={styles.choiceHead}>② 角色音色</span>
-              <span className={styles.choiceDesc}>用这段声音作为某个角色的音色（复刻样本，需 5–10s 清晰人声）</span>
+              <span className={styles.choiceHead}>② 角色声音</span>
+              <span className={styles.choiceDesc}>用这段录音作为某个角色的声音（复刻样本，需 5–10s 清晰人声）</span>
             </button>
           </div>
 
@@ -111,7 +111,7 @@ export function SaveAudioModal({
               <div className={styles.field}>
                 <label className={styles.label}>目标角色 <span className={styles.req}>*</span></label>
                 {characters.length === 0 ? (
-                  <p className={styles.hint}>本项目还没有角色，先在画布造一个角色资产再来设音色。</p>
+                  <p className={styles.hint}>本项目还没有角色，先在画布造一个角色资产再来设置声音。</p>
                 ) : (
                   <select className={styles.select} value={voiceRoleId} onChange={(e) => setVoiceRoleId(e.target.value)}>
                     <option value="">请选择角色</option>
@@ -122,7 +122,7 @@ export function SaveAudioModal({
                 )}
               </div>
               <div className={styles.field}>
-                <label className={styles.label}>音色命名</label>
+                <label className={styles.label}>声音名称</label>
                 <input
                   className={styles.input}
                   value={voiceName}
@@ -131,10 +131,10 @@ export function SaveAudioModal({
                 />
               </div>
               {isSelfSource && (
-                <p className={styles.warn}>这段音频由该角色的音色生成，无需再设为音色。</p>
+                <p className={styles.warn}>这段音频由该角色的声音生成，无需再设为角色声音。</p>
               )}
               {voiceRole?.voice && !isSelfSource && (
-                <p className={styles.warn}>将替换现有音色「{voiceRole.voice.name}」。</p>
+                <p className={styles.warn}>将替换现有声音「{voiceRole.voice.name}」。</p>
               )}
             </div>
           )}
@@ -144,7 +144,7 @@ export function SaveAudioModal({
           <button className={styles.btnGhost} onClick={onClose}>取消</button>
           {purpose === 'voice' ? (
             <button className={styles.btn} onClick={confirmVoice} disabled={!voiceRoleId || isSelfSource}>
-              设为角色音色
+              设为角色声音
             </button>
           ) : (
             <button className={styles.btn} onClick={confirmAsset} disabled={purpose !== 'asset' || !name.trim()}>

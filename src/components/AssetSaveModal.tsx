@@ -61,7 +61,7 @@ export interface AssetSaveModalProps {
 const SCOPE_LABEL: Record<Scope, string> = { project: '项目资产库', team: '团队资产库', plaza: '素材广场' }
 const DEST_LABEL: Record<Destination, string> = {
   character: '角色', costume: '服装', scene: '场景', prop: '道具',
-  audio: '音频素材', other: '其他', voice: '角色音色',
+  audio: '音频素材', other: '其他', voice: '角色声音',
 }
 
 /** 四个视觉类目支持「新建 / 加入已有」二级选择。 */
@@ -355,7 +355,7 @@ export function AssetSaveModal({
                     </button>
                   ))
                 )}
-                {isSelfSource && <p className={styles.warn}>这段音频由该角色的音色生成，无需再设为音色。</p>}
+                {isSelfSource && <p className={styles.warn}>这段音频由该角色的声音生成，无需再设为角色声音。</p>}
               </div>
               {targetAsset?.voice && !isSelfSource && (
                 <p className={styles.replaceHint}>
@@ -401,7 +401,7 @@ export function AssetSaveModal({
           )}
           {dest === 'voice' && (
             <div className={styles.field}>
-              <label className={styles.label}>音色名称 <span className={styles.req}>*</span></label>
+              <label className={styles.label}>声音名称 <span className={styles.req}>*</span></label>
               <input className={styles.input} value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} />
             </div>
           )}

@@ -15,6 +15,7 @@
  * ─────────────────────────────────────────────────────────────────────── */
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Asset, AssetRef, AssetSnapshot, Category, Voice, Scope } from '../data/types'
 import { useStore, useCurrentUser, type ActionResult } from '../store/useStore'
 import { canDirectReuse, canFavorite, canReuseFromTeam, canRemovePlazaAsset, canDeleteLibraryAsset, canViewPrompt, canRegenerate, canContributeToPlaza, canEditVoice as canEditVoicePerm, isAdmin } from '../services/permission'
@@ -341,6 +342,8 @@ export function AssetDetail({
   const [nameField, setNameField] = useState(asset?.name ?? '')
   // 设置声音面板的两条路：挑预置 / 复刻
   const [voiceTab, setVoiceTab] = useState<'preset' | 'clone'>('preset')
+  /** 团队资产换声音的二次确认：待换上的声音。 */
+  const [voiceConfirm, setVoiceConfirm] = useState<Voice | null>(null)
   // 名称行声音标签的「⌄ 更多」下拉（更换 / 重命名 / 清除）
   const [voiceMenu, setVoiceMenu] = useState(false)
   // 声音标签：正在试听高亮 + 内联重命名
@@ -445,7 +448,8 @@ export function AssetDetail({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (voiceRenaming) setVoiceRenaming(false)
+      if (voiceConfirm) setVoiceConfirm(null)
+      else if (voiceRenaming) setVoiceRenaming(false)
       else if (voiceMenu) setVoiceMenu(false)
       else if (shareOpen) setShareOpen(false)
       else if (sendImg) setSendImg(null)
@@ -462,7 +466,7 @@ export function AssetDetail({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [voiceRenaming, voiceMenu, shareOpen, sendImg, confirmGen, addPicker, videoPreview, preview, promptExpand, refPicker, promptOpen, picker, renaming])
+  }, [voiceConfirm, voiceRenaming, voiceMenu, shareOpen, sendImg, confirmGen, addPicker, videoPreview, preview, promptExpand, refPicker, promptOpen, picker, renaming])
 
   // 「分享」下拉：点面板外任意处收起（对齐设计稿的 document click 关闭）。
   useEffect(() => {
@@ -1239,9 +1243,137 @@ export function AssetDetail({
     )
   }
 
-  // ── 居中子面板（目标选择 / 音色设置）──
+  // ── 设置 / 更换角色声音（对齐设计稿「更换音色_影响范围提示交互示意」：大面板 + 头部固定 + 列表滚动）──
+  /** 团队资产换掉已有声音 → 先弹二次确认；其余情况直接生效。 */
+  function pickVoice(v: Voice) {
+    if (asset!.scope === 'team' && asset!.voice && asset!.voice.id !== v.id) { setVoiceConfirm(v); return }
+    applyVoice(v)
+  }
+  function applyVoice(v: Voice) {
+    const prev = asset!.voice
+    setVoice(asset!.id, v)
+    markDirty()
+    setVoiceConfirm(null)
+    setCloneFile(null)
+    setCloneName('')
+    setPicker(null)
+    if (asset!.scope === 'team' && prev) {
+      setResult({ ok: true, message: `已将「${asset!.name}」的团队默认声音从「${prev.name}」更换为「${v.name}」` })
+    } else if (v.type === 'cloned') {
+      setResult({ ok: true, message: '已保存音源，复刻将在接入语音模型后生效' })
+    }
+  }
+
+  function renderVoicePicker() {
+    const isPreset = voiceTab === 'preset'
+    const isTeam = asset!.scope === 'team'
+    const verb = asset!.voice ? '更换' : '设置'
+    const saveClone = () => {
+      if (!cloneFile) return
+      const url = URL.createObjectURL(cloneFile)
+      pickVoice({
+        id: `cloned_${Date.now()}`,
+        type: 'cloned',
+        name: cloneName.trim() || '未命名声音',
+        previewUrl: url,
+        sampleUrl: url,
+        providerVoiceId: undefined,
+      })
+    }
+    return createPortal(
+      <div className={styles.vpRoot}>
+        <div className={styles.vpDim} onClick={() => setPicker(null)} />
+        <section className={styles.vp} role="dialog" aria-label={`${verb}声音`}>
+          <header className={styles.vpHead}>
+            <button type="button" className={styles.vpClose} onClick={() => setPicker(null)} aria-label="关闭">×</button>
+            <h2 className={styles.vpTitle}>{verb}声音</h2>
+            <p className={styles.vpSub}>一个角色只有一个声音</p>
+            {/* 团队资产已有默认声音时（只有主账号能改）：说清楚换的是团队默认声音、影响范围只到之后的新副本。 */}
+            {isTeam && asset!.voice && (
+              <div className={styles.vpNotice}>
+                <span className={styles.vpNoticeIcon}>i</span>
+                <span>
+                  <b>你正在更换团队资产「{asset!.name}」的默认声音。</b>
+                  更换后，之后添加到项目的新副本将使用新声音；已添加到项目的角色，以及已经生成的配音和视频不会改变。
+                </span>
+              </div>
+            )}
+            <div className={styles.vpTabs} role="tablist">
+              <button type="button" role="tab" aria-selected={isPreset} className={`${styles.vpTab} ${isPreset ? styles.vpTabOn : ''}`} onClick={() => setVoiceTab('preset')}>选择预置声音</button>
+              <button type="button" role="tab" aria-selected={!isPreset} className={`${styles.vpTab} ${!isPreset ? styles.vpTabOn : ''}`} onClick={() => setVoiceTab('clone')}>上传已有录音</button>
+            </div>
+          </header>
+          <div className={styles.vpScroll}>
+            {isPreset ? (
+              <div className={styles.vpList}>
+                {PRESET_VOICES.map((v) => {
+                  const current = asset!.voice?.id === v.id
+                  return (
+                    <article key={v.id} className={`${styles.vpOption} ${current ? styles.vpOptionCur : ''}`}>
+                      <div className={styles.vpMain}>
+                        <span className={styles.vpMic}><MicIcon /></span>
+                        <div>
+                          <div><span className={styles.vpName}>{v.name}</span>{v.gender && <span className={styles.vpGender}>{v.gender}</span>}</div>
+                        </div>
+                      </div>
+                      <div className={styles.vpActions}>
+                        <button type="button" className={styles.vpListen} onClick={() => new Audio(v.previewUrl).play().catch(() => {})}>▶ 试听</button>
+                        {current
+                          ? <button type="button" className={`${styles.vpChoose} ${styles.vpChooseCur}`} disabled>当前使用</button>
+                          : <button type="button" className={styles.vpChoose} onClick={() => pickVoice({ ...v })}>选用</button>}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            ) : (
+              <section className={styles.vpUpload}>
+                <label className={styles.vpUploadDrop}>
+                  <div className={styles.vpUploadIcon}>↑</div>
+                  <h3>上传一段清晰人声</h3>
+                  <p>建议 5–10 秒、无背景音乐、无明显环境噪声</p>
+                  <span className={styles.vpUploadBtn}>{cloneFile ? `已选：${cloneFile.name}` : '选择音频文件'}</span>
+                  <input type="file" accept="audio/*" style={{ display: 'none' }} onChange={(e) => setCloneFile(e.target.files?.[0] ?? null)} />
+                </label>
+                {cloneFile && (
+                  <div className={styles.vpUploadForm}>
+                    <input placeholder="声音名称，如：男主 · 磁性低音" value={cloneName} onChange={(e) => setCloneName(e.target.value)} />
+                    <button type="button" className={styles.vpOk} onClick={saveClone}>确认</button>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        </section>
+
+        {/* 团队默认声音的二次确认（设计稿 confirm-dialog） */}
+        {voiceConfirm && asset!.voice && (
+          <div className={styles.vpConfirmLayer} onClick={(e) => { if (e.target === e.currentTarget) setVoiceConfirm(null) }}>
+            <section className={styles.vpConfirm} role="alertdialog" aria-modal="true">
+              <h3>确认更换团队默认声音？</h3>
+              <p>确认后，「{asset!.name}」这份团队资产会使用新的默认声音。</p>
+              <div className={styles.vpSwap}>
+                <div><small>当前声音</small><strong>{asset!.voice.name}</strong></div>
+                <span className={styles.vpSwapArrow}>→</span>
+                <div><small>更换为</small><strong>{voiceConfirm.name}</strong></div>
+              </div>
+              <div className={styles.vpConfirmNote}>不会影响已经添加到项目的角色，也不会改变已经生成的配音和视频。</div>
+              <div className={styles.vpConfirmActions}>
+                <button type="button" className={styles.vpCancel} onClick={() => setVoiceConfirm(null)}>取消</button>
+                <button type="button" className={styles.vpOk} onClick={() => applyVoice(voiceConfirm)}>确认更换</button>
+              </div>
+            </section>
+          </div>
+        )}
+      </div>,
+      document.body,
+    )
+  }
+
+  // ── 居中子面板（目标选择）──
   function renderPicker() {
     if (!picker) return null
+    if (picker === 'voice') return renderVoicePicker()
     let inner: React.ReactNode = null
 
     if (picker === 'directReuse') {
@@ -1273,69 +1405,6 @@ export function AssetDetail({
           <h4 className={styles.subH}>添加到我的项目</h4>
           <p className={styles.subD}>放到哪个项目？</p>
           <ProjectChips projects={projectsForReuse} onPick={(pid) => done(runReuse(asset!.id, pid))} />
-        </>
-      )
-    } else if (picker === 'voice') {
-      const saveClone = () => {
-        if (!cloneFile) return
-        const url = URL.createObjectURL(cloneFile)
-        const voice: Voice = {
-          id: `cloned_${Date.now()}`,
-          type: 'cloned',
-          name: cloneName.trim() || '未命名声音',
-          previewUrl: url,
-          sampleUrl: url,
-          providerVoiceId: undefined,
-        }
-        setVoice(asset!.id, voice)
-        markDirty()
-        setCloneFile(null)
-        setCloneName('')
-        setPicker(null)
-        setResult({ ok: true, message: '已保存音源，复刻将在接入语音模型后生效' })
-      }
-      const isPreset = voiceTab === 'preset'
-      inner = (
-        <>
-          <h4 className={styles.subH}>{asset!.voice ? '更换角色声音' : '设置角色声音'}</h4>
-          <p className={styles.subD}>为「{asset!.name}」保存一段声音样片，后续生成视频时作为声音参考</p>
-          <div className={styles.vtabs}>
-            <button className={`${styles.vtab} ${isPreset ? styles.vtabOn : ''}`} onClick={() => setVoiceTab('preset')}>
-              <b>选择预置声音</b>
-            </button>
-            <button className={`${styles.vtab} ${!isPreset ? styles.vtabOn : ''}`} onClick={() => setVoiceTab('clone')}>
-              <b>上传已有录音</b>
-            </button>
-          </div>
-          {isPreset ? (
-            PRESET_VOICES.map((v) => (
-              <div key={v.id} className={styles.preset}>
-                <div className={styles.pi}><MicIcon /></div>
-                <div className={styles.pmeta}>
-                  <div className={styles.pn}>{v.name}{v.gender && <span className={styles.gtag}>{v.gender}</span>}</div>
-                </div>
-                <PlayButton src={v.previewUrl} />
-                <button className={`${styles.btn} ${styles.btnPri} ${styles.btnSm}`} onClick={() => { setVoice(asset!.id, { ...v }); markDirty(); setPicker(null) }}>选用</button>
-              </div>
-            ))
-          ) : (
-            <>
-              <label className={styles.drop}>
-                <div className={styles.dropMic}><MicIcon /></div>
-                <div><b>点击或拖拽上传角色录音</b></div>
-                <input type="file" accept="audio/*" style={{ display: 'none' }} onChange={(e) => setCloneFile(e.target.files?.[0] ?? null)} />
-              </label>
-              {cloneFile && <p className={styles.note}>已选：{cloneFile.name}</p>}
-              <div className={styles.field}>
-                <label>声音名称</label>
-                <input placeholder="如：男主 · 磁性低音" value={cloneName} onChange={(e) => setCloneName(e.target.value)} />
-              </div>
-              <div className={styles.inlActions}>
-                <button className={`${styles.btn} ${styles.btnPri}`} disabled={!cloneFile} onClick={saveClone}>确认</button>
-                <button className={styles.btnGhost} onClick={() => setPicker(null)}>取消</button>
-              </div>
-            </>
-          )}
         </>
       )
     }

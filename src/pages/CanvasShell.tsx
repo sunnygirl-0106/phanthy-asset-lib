@@ -200,7 +200,7 @@ export function CanvasShell({
         true,
         role.scope === 'team'
           ? `已设为「${role.name}」的团队默认声音`
-          : `已设为「${role.name}」的音色，复刻将在接入语音模型后生效`,
+          : `已设为「${role.name}」的声音，复刻将在接入语音模型后生效`,
       )
       setSaveNode(null)
       return

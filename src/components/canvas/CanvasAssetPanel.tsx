@@ -340,7 +340,7 @@ export function CanvasAssetPanel({
             scope: detailAsset.scope,
             assetId: detailAsset.id,
             media: 'audio',
-            name: `${detailAsset.name}·音色`,
+            name: `${detailAsset.name}·声音`,
             content: detailAsset.voice.previewUrl,
           })
         }}
